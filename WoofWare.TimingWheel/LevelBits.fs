@@ -27,7 +27,7 @@ type LevelBits = NumKeyBits list
 [<RequireQualifiedAccess>]
 module LevelBits =
     let maxNumBits = int NumKeyBits.maxValue
-    let numBitsInternal (t : LevelBits) = t |> List.sum
+    let numBitsInternal (t : LevelBits) = List.fold Checked.(+) 0 t
 
     let numBits (t : LevelBits) : int = int (numBitsInternal t)
 
@@ -50,7 +50,7 @@ module LevelBits =
         if List.exists (fun b -> b <= 0) ints then
             invalidArg "ints" "expected positive num bits"
 
-        let numBits = List.sum ints
+        let numBits = numBitsInternal ints
 
         if numBits > maxNumBits then
             invalidArg "ints" $"too many bits: {numBits}, more than {maxNumBits}"
