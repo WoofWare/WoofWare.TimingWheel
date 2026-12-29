@@ -193,6 +193,12 @@ module TimingWheel =
                     failwith "alarm started in the past"
             )
 
+    let private raiseHandlerFailures (failures : exn list) =
+        match failures with
+        | [] -> ()
+        | [ ex ] -> System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex).Throw ()
+        | errors -> raise (System.AggregateException (List.rev errors))
+
     let advanceClock<'a>
         (t : TimingWheel<ExternalEltValue<'a>>)
         (toTime : TimeNs)
@@ -204,7 +210,9 @@ module TimingWheel =
             let key = intervalNumUnchecked t toTime
             t.NowIntervalNumStart <- intervalNumStartUnchecked t key
 
-            match PriorityQueue.increaseMinAllowedKey t.PriorityQueue key handleFired with
+            let mutable failures = []
+
+            match PriorityQueue.increaseMinAllowedKey t.PriorityQueue key handleFired &failures with
             | PriorityQueue.IncreaseMinAllowedKeyResult.MaxAllowedKeyDidNotChange ->
 #if DEBUG
                 assert (t.MaxAllowedAlarmTime = computeMaxAllowedAlarmTime t)
@@ -212,6 +220,8 @@ module TimingWheel =
                 ()
             | PriorityQueue.IncreaseMinAllowedKeyResult.MaxAllowedKeyMaybeChanged ->
                 t.MaxAllowedAlarmTime <- computeMaxAllowedAlarmTime t
+
+            raiseHandlerFailures failures
 
     let advanceClockStopAtNextAlarm<'a>
         (t : TimingWheel<ExternalEltValue<'a>>)
@@ -364,4 +374,6 @@ module TimingWheel =
         minAlarmTimeInList t elt
 
     let firePastAlarms<'a> (t : TimingWheel<ExternalEltValue<'a>>) (handleFired : ExternalElt -> unit) : unit =
-        PriorityQueue.firePastAlarms t.PriorityQueue handleFired (nowIntervalNum t) t.Now
+        let mutable failures = []
+        PriorityQueue.firePastAlarms t.PriorityQueue handleFired (nowIntervalNum t) t.Now &failures
+        raiseHandlerFailures failures
