@@ -70,7 +70,6 @@ module internal PriorityQueue =
         let pool = t.Pool
 
         let visited = System.Collections.Generic.HashSet<InternalElt> ()
-        let owners = System.Collections.Generic.Dictionary<Key, int> ()
 
         let levelInvariant (level : Level) : unit =
             if level.Index < 0 then
@@ -136,10 +135,6 @@ module internal PriorityQueue =
 
                             if InternalElt.levelIndex pool elt <> level.Index || Level.slot level key <> slot then
                                 failwith "alarm in unexpected level or slot"
-
-                            match owners.TryGetValue key with
-                            | true, index when index <> level.Index -> failwith "interval split across levels"
-                            | _ -> owners.[key] <- level.Index
                         )
 
             if level.Length <> visited.Count - before then

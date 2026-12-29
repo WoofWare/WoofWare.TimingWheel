@@ -25,6 +25,17 @@ module TestTimingWheelConfiguration =
         Assert.Catch (fun () -> TimingWheel.invariant ignore w) |> ignore
 
     [<Test>]
+    let ``the invariant visits alarms added on either side of a tick in overlapping levels`` () =
+        let w = create<int> None (Some [ 1 ; 1 ]) None (Some TimeNs.Span.nanosecond)
+        TimingWheel.addAtIntervalNum w 2L 1 |> ignore
+        TimingWheel.advanceClock w (TimeNs.ofInt64NsSinceEpoch 1L) ignore
+        TimingWheel.addAtIntervalNum w 2L 2 |> ignore
+
+        let visited = ResizeArray<int> ()
+        TimingWheel.invariant visited.Add w
+        visited |> Seq.sort |> Seq.toList |> shouldEqual [ 1 ; 2 ]
+
+    [<Test>]
     let ``the invariant rejects broken links away from the slot head`` () =
         let w = create<int> None (Some [ 2 ]) None (Some TimeNs.Span.nanosecond)
 
