@@ -22,54 +22,32 @@ More completely, again quoted from the original documentation:
 
 ## A specialized priority queue for a set of time-based alarms.
 
-A timing wheel is a data structure that maintains a clock with the current time and a
-set of alarms scheduled to fire in the future. One can add and remove alarms, and
-advance the clock to cause alarms to fire. There is nothing asynchronous about a
-timing wheel. Alarms only fire in response to an `advanceClock` call.
+A timing wheel maintains a clock and a set of alarms. The caller moves the clock
+and receives alarms synchronously. Each wheel divides time from the epoch into
+intervals of length `alarmPrecision`. Each interval includes its start and excludes
+its end.
 
-When one `create`s a timing wheel, one supplies an initial time, `start`, and an
-`alarmPrecision`. The timing wheel breaks all time from the epoch onwards into
-half-open intervals of size `alarmPrecision`, with the bottom half of each interval
-closed, and the top half open. Alarms in the same interval fire in the same call to
-`advanceClock`, as soon as `now t` is greater than all the times in the interval.
-When an alarm `a` fires on a timing wheel `t`, the implementation guarantees that:
+- `advanceClock` moves the clock forward and fires all alarms in completed
+  intervals. An alarm scheduled exactly at the new clock time remains pending.
+- `firePastAlarms` keeps the clock fixed and fires alarms scheduled at or before
+  the current time, including alarms in the current interval.
+- `advanceClockStopAtNextAlarm` stops at the earlier of the target and the
+  earliest scheduled alarm. It leaves the alarm pending. Call `firePastAlarms`
+  to deliver it before trying to advance again.
 
-```fsharp
-Alarm.atTime a < now t
-```
+For example, with 8 ns intervals and alarms at 6 ns and 8 ns, advancing from
+0 ns to 8 ns delivers only the first alarm. Calling `firePastAlarms` at 8 ns
+delivers the second. A jump directly from 0 ns to 16 ns delivers both.
 
-That is, alarms never fire early. Furthermore, the implementation guarantees that
-alarms don't go off too late. More precisely, for all alarms `a` in `t`:
-
-```fsharp
-  intervalStart t (Alarm.atTime a) >= intervalStart t (now t)
-```
-
-This implies that for all alarms `a` in `t`:
-
-```fsharp
-  Alarm.atTime a > now t - alarmPrecision t
-```
-
-Of course, an `advanceClock` call can advance the clock to an arbitrary time in the
-future, and thus alarms may fire at a clock time arbitrarily far beyond the time for
-which they were set. But the implementation has no control over the times supplied to
-`advanceClock`; it can only guarantee that alarms will fire when `advanceClock` is
-called with a time at least `alarmPrecision` greater than their scheduled time.
+Alarms never fire early. A large jump may deliver an alarm long after its
+scheduled time. After an advance, all remaining alarms belong to the current
+interval or a later one.
 
 ### Implementation
 
-A timing wheel is implemented using a specialized priority queue in which the
-half-open intervals from the epoch onwards are numbered 0, 1, 2, etc. Each time is
-stored in the priority queue with the key of its interval number. Thus all alarms with
-a time in the same interval get the same key, and hence fire at the same time. More
-specifically, an alarm is fired when the clock reaches or passes the time at the start
-of the next interval.
-
-Alarms that fire in the same interval will fire in the order in which they were added
-to the timing wheel, rather than the time they were set to go off. This is consistent
-with the guarantees of timing wheel mentioned above, but may nonetheless be surprising
-to users.
+The priority queue uses interval numbers as keys. When one call delivers several
+alarms from the same interval, it visits them in insertion order. Rescheduling
+places the alarm at the end of its new interval, even if the interval is unchanged.
 
 The priority queue is implemented with an array of levels of decreasing precision,
 with the lowest level having the most precision and storing the closest upcoming
@@ -77,26 +55,21 @@ alarms, while the highest level has the least precision and stores the alarms fa
 in the future. As time increases, the timing wheel does a lazy radix sort of the alarm
 keys.
 
-This implementation makes `addAlarm` and `removeAlarm` constant time, while
-`advanceClock` takes time proportional to the amount of time the clock is advanced.
-With a sufficient number of alarms, this is more efficient than a log(N) heap
-implementation of a priority queue.
+For a fixed layout, `remove` takes constant time and `add` takes amortized
+constant time because the pool occasionally grows. The cost of an advance
+depends on the slots scanned, the alarms moved between levels, the alarms
+delivered and the work done by their handlers.
 
 ### Representable times
 
-A timing wheel `t` can only handle a (typically large) bounded range of times as
-determined by the current time, `now t`, and the `levelBits` and `alarmPrecision`
-arguments supplied to `create`. Various functions raise if they are supplied a time
-before the start of the current interval (i.e. `now t` rounded down to `alarmPrecision`)
-or `> maxAllowedAlarmTime t`. This situation likely indicates
-a misconfiguration of the `levelBits` and/or `alarmPrecision`. Here is the duration
-of `maxAllowedAlarmTime t - now t` using the default `levelBits`.
+The scheduling range includes both endpoints. It starts at the beginning of
+the current interval, which can be earlier than `now`, and ends at
+`maxAllowedAlarmTime`. With the default level widths, 1 ns precision and the
+clock at the epoch, the latest allowed alarm is 6,917,529,027,641,081,855 ns
+after the epoch (about 219 years). Query the wheel for its current limit.
 
-```
-  | # intervals | alarm_precision | duration |
-  +-------------+-----------------+----------|
-  |        2^61 | nanosecond      | 73 years |
-```
+The last representable interval has no following boundary. Use `firePastAlarms`
+to deliver alarms there once their scheduled times have arrived.
 
 # Status
 

@@ -62,7 +62,7 @@ module TimingWheel =
     /// Accessor: the timing wheel's current time.
     /// </summary>
     /// <remarks>
-    /// For example, you can't register alarms for before this time, because that's in the past.
+    /// You can schedule an alarm as early as the start of the interval containing this time.
     /// </remarks>
     val now<'a> : 'a TimingWheel -> TimeNs
 
@@ -128,7 +128,7 @@ module TimingWheel =
     /// <remarks>
     /// If <c>toTime &lt;= now t</c>, this call does nothing.
     ///
-    /// Succeeds if <c>toTime</c> is too far in the future to represent, but subsequent attempts to <c>add</c> will fail in that case.
+    /// Advancing beyond the current scheduling limit updates that limit.
     ///
     /// Behaviour is unspecified if the callback accesses the timing wheel in any way other than through <c>Alarm</c> functions.
     /// </remarks>
@@ -138,16 +138,14 @@ module TimingWheel =
     /// Advance to the time <c>toTime</c> or the time of the next alarm, whichever is earlier.
     /// </summary>
     /// <remarks>
-    /// This is functionally equivalent to <c>advanceClock t (Time.min toTime (minAlarmTimeInMinInterval t))</c>,
-    /// but has potentially better performance.
-    ///
-    /// The callback may still fire multiple times, if there are multiple alarms scheduled for the same time.
-    /// TODO: why can this ever fire at all? surely we've advanced to just before the alarm?
+    /// If the wheel is empty, advance to the target. The clock never moves backwards.
+    /// The earliest alarm remains pending at the stop time. Call <c>firePastAlarms</c>
+    /// to deliver it before continuing. Otherwise another advance may stop at the same time.
     /// </remarks>
     val advanceClockStopAtNextAlarm<'a> : 'a ExternalEltValue TimingWheel -> toTime : TimeNs -> (Alarm -> unit) -> unit
 
     /// <summary>
-    /// Fires and removes all alarms in the timing wheel with <c>Alarm.at t a &lt;= now t</c>, triggering the
+    /// Fires and removes all alarms in the timing wheel with <c>Alarm.atTime t a &lt;= now t</c>, triggering the
     /// callback for each such alarm.
     /// </summary>
     /// <remarks>
@@ -156,8 +154,7 @@ module TimingWheel =
     /// Behaviour is unspecified if the callback accesses the timing wheel in any way other than through <c>Alarm</c>
     /// functions.
     ///
-    /// TODO: is it the case that the only reason this can fire an alarm is if the current time is *precisely* an
-    /// alarm time?
+    /// This includes alarms scheduled earlier in the current interval as well as those due now.
     /// </remarks>
     val firePastAlarms : 'a ExternalEltValue TimingWheel -> (Alarm -> unit) -> unit
 
@@ -281,23 +278,17 @@ module TimingWheel =
     /// <exception cref="Exception">Throws if there are no alarms in the wheel.</exception>
     val minAlarmTimeInMinIntervalThrowing<'a> : 'a ExternalEltValue TimingWheel -> TimeNs
 
-    (** The name of this function is misleading: it does not take into account events that
-      can fire due to [fire_past_alarms].
-
-      [next_alarm_fires_at t] returns the minimum time to which the clock can be advanced
-      such that an alarm will be fired by [advance_clock], or [None] if [t] has no alarms
-      (or all alarms are in the max interval, and hence cannot fire by [advance_clock]).
-      If [next_alarm_fires_at t = Some next], then for the minimum alarm time [min] that
-      occurs in [t], it is guaranteed that: [next - alarm_precision t <= min < next]. *)
+    /// <summary>
+    /// The first interval boundary at which <c>advanceClock</c> would fire an alarm.
+    /// Returns <c>ValueNone</c> if the wheel is empty or all alarms are in the last
+    /// representable interval. Calling <c>firePastAlarms</c> can deliver alarms sooner.
+    /// </summary>
     val nextAlarmFiresAt<'a> : 'a ExternalEltValue TimingWheel -> TimeNs voption
 
     /// <summary>
-    ///
+    /// The first interval boundary at which <c>advanceClock</c> would fire an alarm.
     /// </summary>
-    /// <remarks>
-    /// This is <c></c>, but throws if there are no alarms in the wheel.
-    /// </remarks>
-    /// <exception cref="Exception">Throws if there are no alarms in the wheel.</exception>
+    /// <exception cref="Exception">The wheel is empty or all alarms are in the last interval.</exception>
     val nextAlarmFiresAtThrowing<'a> : 'a ExternalEltValue TimingWheel -> TimeNs
 
     /// <summary>

@@ -23,8 +23,7 @@ module TimingWheel =
     /// The earliest time that ever existed for this TimingWheel.
     let start<'a> (t : TimingWheel<'a>) : TimeNs = t.Start
 
-    /// The current time, according to this TimingWheel. For example, you can't register alarms for before this time,
-    /// because that's in the past.
+    /// The clock time. The current interval can also contain earlier alarms.
     let now<'a> (t : TimingWheel<'a>) : TimeNs = t.Now
 
     let maxIntervalNum<'a> (t : TimingWheel<'a>) : IntervalNum = t.MaxIntervalNum
