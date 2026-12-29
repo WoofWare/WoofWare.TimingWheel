@@ -31,9 +31,9 @@ its end.
   intervals. An alarm scheduled exactly at the new clock time remains pending.
 - `firePastAlarms` keeps the clock fixed and fires alarms scheduled at or before
   the current time, including alarms in the current interval.
-- `advanceClockStopAtNextAlarm` stops at the earlier of the target and the
-  earliest scheduled alarm. It leaves the alarm pending. Call `firePastAlarms`
-  to deliver it before trying to advance again.
+- `advanceClockStopAtNextAlarm` limits the advance to the time returned by
+  `minAlarmTimeInMinInterval`. The alarm stays pending. Call `firePastAlarms`
+  to deliver due alarms before trying to advance again.
 
 For example, with 8 ns intervals and alarms at 6 ns and 8 ns, advancing from
 0 ns to 8 ns delivers only the first alarm. Calling `firePastAlarms` at 8 ns
@@ -45,9 +45,15 @@ interval or a later one.
 
 ### Implementation
 
-The priority queue uses interval numbers as keys. When one call delivers several
-alarms from the same interval, it visits them in insertion order. Rescheduling
-places the alarm at the end of its new interval, even if the interval is unchanged.
+The priority queue uses interval numbers as keys. The minimum and maximum time
+queries select a slot containing the earliest interval and inspect alarms for
+that interval in that slot. If an interval spans multiple levels, these queries
+can miss alarms in other slots. In that case, `advanceClockStopAtNextAlarm`
+can pass the earliest scheduled time within the interval.
+
+Alarms added to the same slot for the same interval keep their insertion order
+when delivered together. Rescheduling appends an alarm to its destination slot.
+There is no ordering guarantee across separate slots.
 
 The priority queue is implemented with an array of levels of decreasing precision,
 with the lowest level having the most precision and storing the closest upcoming

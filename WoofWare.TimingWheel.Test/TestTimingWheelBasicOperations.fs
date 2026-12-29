@@ -20,11 +20,13 @@ module TestTimingWheelBasicOperations =
             seen.Add (TimingWheel.Alarm.value w alarm)
 
         TimingWheel.add w (ns 6L) 6 |> ignore
-        TimingWheel.add w (ns 8L) 8 |> ignore
+        let boundary = TimingWheel.add w (ns 8L) 8
         TimingWheel.advanceClock w (ns 8L) deliver
         Seq.toList seen |> shouldEqual [ 6 ]
         TimingWheel.advanceClockStopAtNextAlarm w (ns 16L) deliver
         TimingWheel.now w |> shouldEqual (ns 8L)
+        Seq.toList seen |> shouldEqual [ 6 ]
+        TimingWheel.mem w boundary |> shouldEqual true
         TimingWheel.firePastAlarms w deliver
         Seq.toList seen |> shouldEqual [ 6 ; 8 ]
         TimingWheel.advanceClock w (ns 11L) deliver

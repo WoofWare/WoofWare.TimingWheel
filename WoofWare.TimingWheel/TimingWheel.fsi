@@ -137,12 +137,13 @@ module TimingWheel =
     val advanceClock<'a> : 'a ExternalEltValue TimingWheel -> toTime : TimeNs -> (Alarm -> unit) -> unit
 
     /// <summary>
-    /// Advance to the time <c>toTime</c> or the time of the next alarm, whichever is earlier.
+    /// Advance towards <c>toTime</c>, stopping at the time returned by <c>minAlarmTimeInMinInterval</c> if earlier.
     /// </summary>
     /// <remarks>
     /// If the wheel is empty, advance to the target. The clock never moves backwards.
-    /// The earliest alarm remains pending at the stop time. Call <c>firePastAlarms</c>
-    /// to deliver it before continuing. Otherwise another advance may stop at the same time.
+    /// If the earliest interval spans levels, the selected slot can miss an earlier alarm
+    /// in that interval. Alarms remain pending at the stop time. Call <c>firePastAlarms</c>
+    /// to deliver due alarms before continuing. Otherwise another advance may stop at the same time.
     /// </remarks>
     val advanceClockStopAtNextAlarm<'a> : 'a ExternalEltValue TimingWheel -> toTime : TimeNs -> (Alarm -> unit) -> unit
 
@@ -245,25 +246,25 @@ module TimingWheel =
     val minAlarmIntervalNumThrowing<'a> : 'a ExternalEltValue TimingWheel -> IntervalNum
 
     /// <summary>
-    /// The maximum alarm time over all alarms in the earliest interval of the wheel.
+    /// The latest scheduled time in the selected slot for the earliest interval.
     /// </summary>
     /// <remarks>
-    /// This is useful for advancing to the <c>minAlarmIntervalNum</c> of a timing wheel and then
-    /// calling <c>firePastAlarms</c> to fire the alarms in that interval.
-    /// This is useful when simulating time, to ensure that alarms are processed in order.
+    /// Only alarms in that interval are considered. If the interval spans levels,
+    /// alarms in other slots are excluded. Returns <c>ValueNone</c> for an empty wheel.
     /// </remarks>
     val maxAlarmTimeInMinInterval<'a> : 'a ExternalEltValue TimingWheel -> TimeNs voption
 
     /// <summary>
-    /// The minimum alarm time over all alarms in the wheel.
+    /// The earliest scheduled time in the selected slot for the earliest interval.
     /// </summary>
     /// <remarks>
-    /// This is useful for advancing to the exact time when the next alarm is scheduled to fire.
+    /// Only alarms in that interval are considered. If the interval spans levels,
+    /// alarms in other slots are excluded. Returns <c>ValueNone</c> for an empty wheel.
     /// </remarks>
     val minAlarmTimeInMinInterval<'a> : 'a ExternalEltValue TimingWheel -> TimeNs voption
 
     /// <summary>
-    /// The maximum alarm time over all alarms in the earliest interval of the wheel.
+    /// The latest scheduled time in the selected slot for the earliest interval.
     /// </summary>
     /// <remarks>
     /// This is <c>maxAlarmTimeInMinInterval</c>, but throws if there are no alarms in the wheel.
@@ -272,7 +273,7 @@ module TimingWheel =
     val maxAlarmTimeInMinIntervalThrowing<'a> : 'a ExternalEltValue TimingWheel -> TimeNs
 
     /// <summary>
-    /// The minimum alarm time over all alarms in the wheel.
+    /// The earliest scheduled time in the selected slot for the earliest interval.
     /// </summary>
     /// <remarks>
     /// This is <c>minAlarmTimeInMinInterval</c>, but throws if there are no alarms in the wheel.
