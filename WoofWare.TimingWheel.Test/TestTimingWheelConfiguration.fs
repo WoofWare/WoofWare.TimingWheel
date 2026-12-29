@@ -243,3 +243,36 @@ module TestTimingWheelConfiguration =
 
             return! fun () -> TimingWheel.create<unit> config beforeEpoch
         }
+
+    [<Test>]
+    let ``configuration validates raw widths and capacity before allocating`` () =
+        let rejects capacity bits p =
+            Assert.Throws<System.ArgumentException> (fun () -> TimingWheelConfig.create capacity bits p |> ignore)
+            |> ignore
+
+        for bits in
+            [
+                []
+                [ 0 ]
+                [ -1 ]
+                [ 1 ; 0 ]
+                [ 31 ]
+                [ 2 ; 31 ]
+                [ System.Int32.MaxValue ; 1 ]
+            ] do
+            rejects None bits 0
+
+        rejects None [ 1 ; 0 ] 62
+        rejects (Some 0) [ 1 ] 0
+        rejects (Some -1) [ 1 ] 0
+
+    [<Test>]
+    let ``slot count limits apply to the effective widths`` () =
+        TimingWheelConfig.create None [ 30 ] 0 |> ignore
+        let config = TimingWheelConfig.create None [ 31 ] 60
+        let wheel = TimingWheel.create<unit> config TimeNs.epoch
+        TimingWheel.add wheel TimingWheel.maxTime () |> ignore
+        TimingWheel.invariant ignore wheel
+
+        PriorityQueue.computeDiffMaxMinAllowedKey 1 62
+        |> shouldEqual System.Int64.MaxValue

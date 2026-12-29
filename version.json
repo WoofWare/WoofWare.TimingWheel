@@ -6,6 +6,8 @@
   "pathFilters": [
     "WoofWare.TimingWheel",
     "README.md",
+    "LICENCE.md",
+    "LICENCE_janestreet.md",
     "Directory.Build.props"
   ]
 }
