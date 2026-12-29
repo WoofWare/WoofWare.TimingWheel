@@ -204,3 +204,26 @@ module TestTimeNs =
 
         if not canEqualAfter && prevMultiple > after then
             failwith "result is not the smallest valid multiple (prevMultiple > after when not canEqualAfter)"
+
+    [<Test>]
+    let ``nextMultiple matches unbounded arithmetic across the signed range`` () =
+        let lo, hi = System.Int64.MinValue, System.Int64.MaxValue
+        let inputs = [ lo ; lo + 1L ; -7L ; -1L ; 0L ; 1L ; 7L ; hi - 1L ; hi ]
+        let time = TimeNs.ofInt64NsSinceEpoch
+
+        for origin in inputs do
+            for after in inputs do
+                for step in [ 1L ; 2L ; 7L ; hi ] do
+                    for inclusive in [ true ; false ] do
+                        let threshold = bigint after + (if inclusive then 0I else 1I)
+                        let distance = max 0I (threshold - bigint origin)
+                        let count = (distance + bigint step - 1I) / bigint step
+                        let expected = bigint origin + count * bigint step
+
+                        let run () =
+                            TimeNs.nextMultiple (Some inclusive) (time origin) (time after) (TimeNs.Span.ofInt64Ns step)
+
+                        if expected > bigint hi then
+                            Assert.Throws<System.OverflowException> (fun () -> run () |> ignore) |> ignore
+                        else
+                            Assert.That (run (), Is.EqualTo (time (int64 expected)))
