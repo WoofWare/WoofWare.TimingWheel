@@ -57,9 +57,9 @@
           name = "WoofWare.TimingWheel";
           src = ./.;
           useAppHost = false;
-          # The embedded PDB would otherwise record the temporary Nix build directory.
+          # F# also sizes the debug directory from the absolute PDB path before path mapping.
           preBuild = ''
-            dotnetBuildFlags+=("-p:PathMap=$PWD=/_")
+            dotnetBuildFlags+=("-p:PathMap=$PWD=/_" "-p:EmbeddedPdbRoot=/_")
           '';
           projectFile = "./WoofWare.TimingWheel/WoofWare.TimingWheel.fsproj";
           testProjectFile = "./WoofWare.TimingWheel.Test/WoofWare.TimingWheel.Test.fsproj";
