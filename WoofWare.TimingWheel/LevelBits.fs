@@ -50,14 +50,14 @@ module LevelBits =
         if List.exists (fun b -> b <= 0) ints then
             invalidArg "ints" "expected positive num bits"
 
-        let numBits = numBitsInternal ints
+        let numBits = List.fold (fun sum width -> sum + int64<int> width) 0L ints
 
-        if numBits > maxNumBits then
+        if numBits > int64<int> maxNumBits then
             invalidArg "ints" $"too many bits: {numBits}, more than {maxNumBits}"
 
         let ints =
             if extendToMaxNumBits then
-                ints @ List.replicate (maxNumBits - numBits) 1
+                ints @ List.replicate (maxNumBits - int numBits) 1
             else
                 ints
 
