@@ -3,6 +3,7 @@ namespace WoofWare.TimingWheel
 type internal PriorityQueue<'a> =
     private
         {
+            mutable IterationDepth : int
             mutable Length : int
             mutable Pool : Pool<'a>
             mutable MinElt : InternalElt
@@ -33,6 +34,18 @@ module internal PriorityQueue =
 
     let maxAllowedKey (t : PriorityQueue<'a>) : Key =
         t.Levels.[numLevels t - 1].MaxAllowedKey
+
+    let ensureNotIterating (t : PriorityQueue<'a>) =
+        if t.IterationDepth <> 0 then
+            invalidOp "Cannot mutate the timing wheel during iteration"
+
+    let duringIteration (t : PriorityQueue<'a>) visit =
+        t.IterationDepth <- t.IterationDepth + 1
+
+        try
+            visit ()
+        finally
+            t.IterationDepth <- t.IterationDepth - 1
 
     let internal internalIter (t : PriorityQueue<ExternalEltValue<'a>>) (f : InternalElt -> unit) : unit =
         if t.Length = 0 then
@@ -309,6 +322,7 @@ module internal PriorityQueue =
             raiseGotInvalidKey t key
 
     let internalAdd (t : PriorityQueue<ExternalEltValue<'a>>) (key : Key) (atTime : TimeNs) (value : 'a) : InternalElt =
+        ensureNotIterating t
         ensureValidKey t key
 
         if Pool.isFull t.Pool then
@@ -471,6 +485,7 @@ module internal PriorityQueue =
         let levels = Array.ofList (List.rev levels)
 
         {
+            IterationDepth = 0
             Length = 0
             Pool = pool
             MinElt = InternalElt.null'
@@ -503,6 +518,7 @@ module internal PriorityQueue =
             InternalElt.unlink pool elt
 
     let remove (t : PriorityQueue<ExternalEltValue<'a>>) (elt : ExternalElt) : unit =
+        ensureNotIterating t
         let pool = t.Pool
         let elt = InternalElt.ofExternalThrowing pool elt
         internalRemove t elt
@@ -515,6 +531,7 @@ module internal PriorityQueue =
         (now : TimeNs)
         : unit
         =
+        ensureNotIterating t
         let level = t.Levels.[0]
 
         if level.Length > 0 then
@@ -540,6 +557,7 @@ module internal PriorityQueue =
                         first <- slots.[slot]
 
     let change (t : PriorityQueue<ExternalEltValue<'a>>) (elt : ExternalElt) (key : Key) (atTime : TimeNs) : unit =
+        ensureNotIterating t
         ensureValidKey t key
         let pool = t.Pool
         let elt = InternalElt.ofExternalThrowing pool elt
@@ -549,6 +567,8 @@ module internal PriorityQueue =
         internalAddElt t elt
 
     let clear (t : PriorityQueue<ExternalEltValue<'a>>) : unit =
+        ensureNotIterating t
+
         if not (isEmpty t) then
             t.Length <- 0
             t.MinElt <- InternalElt.null'

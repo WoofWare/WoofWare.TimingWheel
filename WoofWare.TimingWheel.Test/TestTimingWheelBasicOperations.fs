@@ -338,3 +338,62 @@ alarms:
         let seen = ResizeArray ()
         TimingWheel.advanceClock t (TimeNs.add at delta) (fun v -> TimingWheel.Alarm.value t v |> seen.Add)
         Seq.toList seen |> shouldEqual [ 0..5 ]
+
+    [<TestCase("remove")>]
+    [<TestCase("clear")>]
+    [<TestCase("add")>]
+    [<TestCase("reschedule")>]
+    [<TestCase("advance")>]
+    [<TestCase("firePast")>]
+    let ``iteration rejects structural mutation before it changes the wheel`` operation =
+        let w = createUnit None (Some [ 2 ]) None (Some TimeNs.Span.nanosecond)
+        let first = TimingWheel.add w TimeNs.epoch ()
+        let second = TimingWheel.add w TimeNs.epoch ()
+        let mutable visits = 0
+
+        let mutate alarm =
+            visits <- visits + 1
+
+            if visits > 2 then
+                failwith "iteration revisited an alarm"
+
+            if visits = 1 then
+                match operation with
+                | "remove" -> TimingWheel.remove w alarm
+                | "clear" -> TimingWheel.clear w
+                | "add" -> TimingWheel.addAtIntervalNum w 1L () |> ignore
+                | "reschedule" -> TimingWheel.rescheduleAtIntervalNum w alarm 1L
+                | "advance" -> TimingWheel.advanceClock w (TimeNs.ofInt64NsSinceEpoch 1L) ignore
+                | "firePast" -> TimingWheel.firePastAlarms w ignore
+                | _ -> failwith "unknown operation"
+
+        Assert.Throws<System.InvalidOperationException> (fun () -> TimingWheel.iter w mutate)
+        |> ignore
+
+        TimingWheel.now w |> shouldEqual TimeNs.epoch
+        TimingWheel.length w |> shouldEqual 2
+        TimingWheel.Alarm.atTime w first |> shouldEqual TimeNs.epoch
+        TimingWheel.remove w second
+        TimingWheel.invariant ignore w
+
+    [<Test>]
+    let ``nested reads and exceptional exit preserve the iteration guard`` () =
+        let w = createUnit None (Some [ 1 ]) None None
+        let alarm = TimingWheel.add w TimeNs.epoch ()
+
+        TimingWheel.iter
+            w
+            (fun _ ->
+                TimingWheel.iter w (fun h -> h |> shouldEqual alarm)
+
+                Assert.Throws<System.InvalidOperationException> (fun () -> TimingWheel.clear w)
+                |> ignore
+            )
+
+        Assert.Throws<System.FormatException> (fun () ->
+            TimingWheel.iter w (fun _ -> raise (System.FormatException ()))
+        )
+        |> ignore
+
+        TimingWheel.clear w
+        TimingWheel.isEmpty w |> shouldEqual true

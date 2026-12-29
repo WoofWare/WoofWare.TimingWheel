@@ -44,7 +44,8 @@ module TimingWheel =
         let intervalNum<'a> (tw : TimingWheel<ExternalEltValue<'a>>) (t : ExternalElt) : Key =
             Elt.key tw.PriorityQueue t
 
-    let iter<'a> (t : TimingWheel<ExternalEltValue<'a>>) (f : Elt -> unit) : unit = PriorityQueue.iter t.PriorityQueue f
+    let iter<'a> (t : TimingWheel<ExternalEltValue<'a>>) (f : Elt -> unit) : unit =
+        PriorityQueue.duringIteration t.PriorityQueue (fun () -> PriorityQueue.iter t.PriorityQueue f)
 
     let length<'a> (t : TimingWheel<'a>) : int = t.PriorityQueue.Length
     let isEmpty<'a> (t : TimingWheel<'a>) : bool = length t = 0
@@ -200,6 +201,7 @@ module TimingWheel =
         : unit
         =
         if toTime > t.Now then
+            PriorityQueue.ensureNotIterating t.PriorityQueue
             t.Now <- toTime
             let key = intervalNumUnchecked t toTime
             t.NowIntervalNumStart <- intervalNumStartUnchecked t key
