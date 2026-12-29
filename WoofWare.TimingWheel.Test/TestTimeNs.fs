@@ -1,10 +1,111 @@
 namespace WoofWare.TimingWheel.Test
 
 open NUnit.Framework
+open FsUnitTyped
 open WoofWare.TimingWheel
 
 [<TestFixture>]
 module TestTimeNs =
+
+    [<Test>]
+    let ``scaling and converting seconds round once to the nearest nanosecond`` () =
+        let random = System.Random 71203
+        let lo, hi = System.Int64.MinValue, System.Int64.MaxValue
+        let mutable inRange, overflows, ties = 0, 0, 0
+
+        // Generate the exact fraction before constructing the double. Each
+        // numerator has at most 53 significant bits and the divisor is a power of two.
+        let check (nanos : int64) (numerator : int64) bits =
+            let divisor = 1I <<< bits
+            let factor = float<int64> numerator / float<bigint> divisor
+            let product = bigint nanos * bigint numerator
+            let a = product / divisor
+            let b = a + bigint (sign product)
+            let distance n = abs (product - n * divisor)
+
+            if a <> b && distance a = distance b then
+                ties <- ties + 1
+
+            let expected = [ a ; b ] |> List.minBy (fun n -> distance n, not n.IsEven)
+
+            let verify f =
+                if expected < bigint lo || expected > bigint hi then
+                    overflows <- overflows + 1
+                    Assert.Throws<System.OverflowException> (fun () -> f () |> ignore) |> ignore
+                else
+                    inRange <- inRange + 1
+                    let actual = f () |> TimeNs.Span.toInt64Ns
+                    Assert.That (actual, Is.EqualTo (int64 expected), $"{nanos} ns * {numerator} / {divisor}")
+
+            verify (fun () -> TimeNs.Span.scale (TimeNs.Span.ofInt64Ns nanos) factor)
+
+            if nanos = 1_000_000_000L then
+                verify (fun () -> TimeNs.Span.ofSec factor)
+
+        check 1_000_000_000L ((1_000_000_000L <<< 22) + 1L) 22
+
+        for n in [ lo ; lo + 1L ; -3L ; -1L ; 0L ; 1L ; 3L ; hi - 1L ; hi ] do
+            for m in [ -2L ; -1L ; 0L ; 1L ; 2L ] do
+                check n m 0
+                check n m 1
+
+        for _ in 1..500 do
+            let nanos = random.NextInt64 (lo, hi)
+            let numerator = random.NextInt64 (-(1L <<< 53), 1L <<< 53)
+            check nanos numerator (random.Next 100)
+            check 1_000_000_000L numerator (random.Next 100)
+            check nanos 1L 1
+
+        Assert.That (inRange, Is.GreaterThan 1000)
+        Assert.That (overflows, Is.GreaterThan 200)
+        Assert.That (ties, Is.GreaterThan 100)
+
+    [<Test>]
+    let ``unit scaling preserves delivery on both sides of large tick boundaries`` () =
+        for p in 0..20 do
+            let boundary = (1L <<< 53) + (1L <<< p)
+            let ns = TimeNs.ofInt64NsSinceEpoch
+            let config = TimingWheelConfig.create None [ 2 ] p
+            let wheel = TimingWheel.create<int64> config (ns (boundary - 1L))
+
+            for n in [ boundary - 1L ; boundary ; boundary + 1L ] do
+                let at = TimeNs.Span.scale (TimeNs.Span.ofInt64Ns n) 1.0 |> TimeNs.ofSpanSinceEpoch
+                let alarm = TimingWheel.add wheel at n
+                Assert.That (TimingWheel.Alarm.atTime wheel alarm, Is.EqualTo (ns n))
+
+            let delivered = ResizeArray<int64> ()
+
+            let handle a =
+                delivered.Add (TimingWheel.Alarm.value wheel a)
+
+            TimingWheel.advanceClock wheel (ns boundary) handle
+            Seq.toList delivered |> shouldEqual [ boundary - 1L ]
+            TimingWheel.firePastAlarms wheel handle
+            Seq.toList delivered |> shouldEqual [ boundary - 1L ; boundary ]
+
+    [<Test>]
+    let ``floating span conversions reject non-finite inputs and handle extreme factors`` () =
+        // The factor itself need not fit in an int64 for the product to fit.
+        TimeNs.Span.scale (-TimeNs.Span.nanosecond) (2.0 ** 63.0)
+        |> shouldEqual (TimeNs.Span.ofInt64Ns System.Int64.MinValue)
+
+        for x in [ nan ; infinity ; -infinity ] do
+            Assert.Throws<System.ArgumentException> (fun () -> TimeNs.Span.ofSec x |> ignore)
+            |> ignore
+
+            Assert.Throws<System.ArgumentException> (fun () -> TimeNs.Span.scale TimeNs.Span.zero x |> ignore)
+            |> ignore
+
+        for x in [ System.Double.MaxValue ; System.Double.MinValue ] do
+            Assert.Throws<System.OverflowException> (fun () -> TimeNs.Span.ofSec x |> ignore)
+            |> ignore
+
+            Assert.That (TimeNs.Span.scale TimeNs.Span.zero x, Is.EqualTo TimeNs.Span.zero)
+
+        Assert.That (
+            TimeNs.Span.scale TimeNs.Span.maxValueRepresentable System.Double.Epsilon,
+            Is.EqualTo TimeNs.Span.zero
+        )
 
     [<Test>]
     let ``negative spans have a single leading sign`` () =
@@ -227,3 +328,27 @@ module TestTimeNs =
                             Assert.Throws<System.OverflowException> (fun () -> run () |> ignore) |> ignore
                         else
                             Assert.That (run (), Is.EqualTo (time (int64 expected)))
+
+    [<Test>]
+    let ``instant display rounds to the nearest tick with ties to even`` () =
+        let random = System.Random 54703
+
+        let check nanos =
+            let ticks =
+                System.Decimal.Round (decimal<int64> nanos / 100M, System.MidpointRounding.ToEven)
+
+            let expected = System.DateTime.UnixEpoch.AddTicks(int64<decimal> ticks).ToString "O"
+            let actual = TimeNs.display (TimeNs.ofInt64NsSinceEpoch nanos)
+            Assert.That (actual, Is.EqualTo expected, $"Displaying {nanos} ns")
+
+        check System.Int64.MinValue
+        check System.Int64.MaxValue
+
+        for near in [ 0L ; 1_700_000_000_000_000_000L ; -1_700_000_000_000_000_000L ] do
+            for offset in -200L .. 200L do
+                check (near + offset)
+
+        for _ in 1..1000 do
+            let nanos = random.NextInt64 (System.Int64.MinValue, System.Int64.MaxValue)
+            check nanos
+            check (nanos / 100L * 100L)

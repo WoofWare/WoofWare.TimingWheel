@@ -78,11 +78,11 @@ module TestTimingWheelConfiguration =
         expect {
             snapshotJson
                 @"[
-  ""2189-03-16T23:50:27.6410824Z"",
-  ""2262-04-11T23:47:16.8547760Z"",
-  ""2262-04-11T23:47:16.8547760Z"",
-  ""2262-04-11T23:47:16.8547760Z"",
-  ""2262-04-11T23:47:16.8547760Z""
+  ""2189-03-16T23:50:27.6410819Z"",
+  ""2262-04-11T23:47:16.8547758Z"",
+  ""2262-04-11T23:47:16.8547758Z"",
+  ""2262-04-11T23:47:16.8547758Z"",
+  ""2262-04-11T23:47:16.8547758Z""
 ]"
 
             return
@@ -99,7 +99,7 @@ module TestTimingWheelConfiguration =
                 @"[
   ""1970-01-01T00:00:00.0000000Z"",
   ""1970-01-01T00:00:00.0000020Z"",
-  ""1970-01-01T00:00:00.0020971Z"",
+  ""1970-01-01T00:00:00.0020972Z"",
   ""1970-01-01T00:00:02.1474836Z"",
   ""1970-01-02T15:05:37.4883553Z""
 ]"
@@ -119,9 +119,9 @@ module TestTimingWheelConfiguration =
             snapshotJson
                 @"[
   ""1970-01-01T00:00:00.0000010Z"",
-  ""1970-01-01T00:00:00.0010485Z"",
+  ""1970-01-01T00:00:00.0010486Z"",
   ""1970-01-01T00:00:01.0737418Z"",
-  ""1970-01-01T00:18:19.5116277Z"",
+  ""1970-01-01T00:18:19.5116278Z"",
   ""1972-04-13T23:59:54.0379279Z""
 ]"
 
@@ -152,11 +152,11 @@ module TestTimingWheelConfiguration =
         expect {
             snapshotJson
                 @"[
-  ""00s.000000000 (1 ns), 63, 2262-04-11T23:47:16.8547760Z"",
-  ""00s.000001000 (1024 ns), 53, 2262-04-11T23:47:16.8547760Z"",
-  ""00s.001048500 (1048576 ns), 43, 2262-04-11T23:47:16.8547760Z"",
-  ""01s.073741800 (1073741824 ns), 33, 2262-04-11T23:47:16.8547760Z"",
-  ""08s.589934500 (8589934592 ns), 30, 2262-04-11T23:47:16.8547760Z""
+  ""00s.000000000 (1 ns), 63, 2262-04-11T23:47:16.8547758Z"",
+  ""00s.000001000 (1024 ns), 53, 2262-04-11T23:47:16.8547758Z"",
+  ""00s.001048500 (1048576 ns), 43, 2262-04-11T23:47:16.8547758Z"",
+  ""01s.073741800 (1073741824 ns), 33, 2262-04-11T23:47:16.8547758Z"",
+  ""08s.589934500 (8589934592 ns), 30, 2262-04-11T23:47:16.8547758Z""
 ]"
 
             return messages
@@ -276,3 +276,48 @@ module TestTimingWheelConfiguration =
 
         PriorityQueue.computeDiffMaxMinAllowedKey 1 62
         |> shouldEqual System.Int64.MaxValue
+
+    [<Test>]
+    let ``the invariant requires the free list to contain exactly the unused slots once`` () =
+        let random = System.Random 7161
+
+        for capacity in 1..16 do
+            for freeCount in 0..capacity do
+                let config = TimingWheelConfig.create (Some capacity) [ 2 ] 0
+                let w = TimingWheel.create<int> config TimeNs.epoch
+                let handles = Array.init capacity (fun i -> TimingWheel.add w TimeNs.epoch i)
+                let order = Array.init capacity id
+                random.Shuffle order
+
+                for i in 0 .. freeCount - 1 do
+                    TimingWheel.remove w handles.[order.[i]]
+
+                TimingWheel.invariant ignore w
+                let pool = TimingWheel.pool w
+                let head = pool.FirstFreeHeader
+
+                let rejectsHead ptr =
+                    pool.FirstFreeHeader <- ptr
+                    Assert.Throws<exn> (fun () -> TimingWheel.invariant ignore w) |> ignore
+                    pool.FirstFreeHeader <- head
+
+                rejectsHead (ValueSome -1)
+                rejectsHead (ValueSome capacity)
+
+                if freeCount < capacity then
+                    rejectsHead (ValueSome order.[freeCount])
+
+                if freeCount > 0 then
+                    rejectsHead ValueNone
+
+                    // The first slot removed is the tail of this free list.
+                    let tail = order.[0]
+                    let original = pool.Headers.[tail]
+
+                    for target in [ order.[freeCount - 1] ; tail ; -1 ; capacity ] do
+                        pool.Headers.[tail] <- Header.Free target
+                        Assert.Throws<exn> (fun () -> TimingWheel.invariant ignore w) |> ignore
+
+                    pool.Headers.[tail] <- original
+
+                TimingWheel.invariant ignore w

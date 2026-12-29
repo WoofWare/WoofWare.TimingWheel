@@ -82,6 +82,9 @@ module internal PriorityQueue =
     let invariant (inv : 'a -> unit) (t : PriorityQueue<ExternalEltValue<'a>>) : unit =
         let pool = t.Pool
 
+        if pool.Capacity <> pool.Headers.Length || pool.Capacity <> pool.Elements.Length then
+            failwith "pool capacity disagrees with storage"
+
         let visited = System.Collections.Generic.HashSet<InternalElt> ()
 
         let levelInvariant (level : Level) : unit =
@@ -202,9 +205,27 @@ module internal PriorityQueue =
         if not (InternalElt.isNull t.MinElt) && not (visited.Contains t.MinElt) then
             failwith "cached minimum is unreachable"
 
-        for index = 0 to pool.Capacity - 1 do
-            if Pool.isValid pool index <> visited.Contains (ValueSome index) then
-                failwith "pool occupancy disagrees with reachable alarms"
+        // The live lists and the free list must partition the pool. Each live
+        // slot was already checked for a Used header by InternalElt.invariant.
+        let mutable free = pool.FirstFreeHeader
+
+        while free.IsSome do
+            let index = free.Value
+
+            if index < 0 || index >= pool.Capacity then
+                failwith "free list points outside the pool"
+
+            if not (visited.Add free) then
+                failwith "free list repeats a slot or overlaps a live alarm"
+
+            free <-
+                match pool.Headers.[index] with
+                | Header.Null -> ValueNone
+                | Header.Free next -> ValueSome next
+                | Header.Used _ -> failwith "free list contains a used slot"
+
+        if visited.Count <> pool.Capacity then
+            failwith "pool slot unreachable from both live alarms and free list"
 
     let minElt' (t : PriorityQueue<ExternalEltValue<'a>>) : InternalElt =
         // A detached slot can still contribute to Length while its handler runs.

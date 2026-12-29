@@ -155,3 +155,45 @@ module TestAlarmPrecision =
 
             TimingWheel.intervalNum wheel tick |> shouldEqual 1L
             TimingWheel.invariant ignore wheel
+
+    [<Test>]
+    let ``interval starts fit exactly or fail across the signed range`` () =
+        let random = System.Random 16283
+        let minTime = System.Int64.MinValue
+        let maxTime = System.Int64.MaxValue
+
+        for p in 0..62 do
+            let width = 1I <<< p
+            let lower = int64 (bigint minTime / width)
+            let upper = int64 (bigint maxTime / width)
+
+            let cases =
+                [
+                    minTime
+                    maxTime
+                    if p > 0 then
+                        lower - 1L
+                        upper + 1L
+                    lower
+                    upper
+                    0L
+                    for _ in 1..32 do
+                        random.NextInt64 (lower, upper)
+                        random.NextInt64 (minTime, maxTime)
+                ]
+
+            for k in cases do
+                let expected = bigint k * width
+                let start () = AlarmPrecision.intervalNumStart p k
+
+                if expected < bigint minTime || expected > bigint maxTime then
+                    Assert.Throws<System.OverflowException> (fun () -> start () |> ignore) |> ignore
+                else
+                    let time = start ()
+                    time |> shouldEqual (TimeNs.ofInt64NsSinceEpoch (int64 expected))
+                    AlarmPrecision.intervalNum p time |> shouldEqual k
+
+    [<Test>]
+    let ``a distant interval cannot wrap to the epoch`` () =
+        Assert.Throws<System.OverflowException> (fun () -> AlarmPrecision.intervalNumStart 62 4L |> ignore)
+        |> ignore

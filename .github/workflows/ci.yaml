@@ -136,10 +136,11 @@ jobs:
         run: |
           packages=(packed/WoofWare.TimingWheel.*.nupkg)
           [[ ${#packages[@]} == 1 && -f ${packages[0]} ]]
-          for notice in LICENCE*.md; do
-            jq -e --arg notice "$notice" \
-              '.pathFilters | index($notice) // error("Missing version path filter for \($notice)")' version.json >/dev/null
-            unzip -p "${packages[0]}" "$notice" | cmp - "$notice"
+          # Files packed unchanged from outside the project must also advance its version.
+          for source in LICENCE*.md logos/light.png; do
+            jq -e --arg source "$source" \
+              '.pathFilters | index($source) // error("Missing version path filter for \($source)")' version.json >/dev/null
+            unzip -p "${packages[0]}" "${source##*/}" | cmp - "$source"
           done
 
   github-release-dry-run:
