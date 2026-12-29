@@ -4,6 +4,7 @@ type internal PriorityQueue<'a> =
     private
         {
             mutable IterationDepth : int
+            mutable Delivering : bool
             mutable Length : int
             mutable Pool : Pool<'a>
             mutable MinElt : InternalElt
@@ -36,7 +37,13 @@ module internal PriorityQueue =
     let maxAllowedKey (t : PriorityQueue<'a>) : Key =
         t.Levels.[numLevels t - 1].MaxAllowedKey
 
-    let ensureNotIterating (t : PriorityQueue<'a>) =
+    let ensureNotDelivering (t : PriorityQueue<'a>) =
+        if t.Delivering then
+            invalidOp "Cannot mutate or traverse the timing wheel during alarm delivery"
+
+    let ensureCanMutate (t : PriorityQueue<'a>) =
+        ensureNotDelivering t
+
         if System.Threading.Volatile.Read (&t.IterationDepth) <> 0 then
             invalidOp "Cannot mutate the timing wheel during iteration"
 
@@ -200,6 +207,9 @@ module internal PriorityQueue =
                 failwith "pool occupancy disagrees with reachable alarms"
 
     let minElt' (t : PriorityQueue<ExternalEltValue<'a>>) : InternalElt =
+        // A detached slot can still contribute to Length while its handler runs.
+        ensureNotDelivering t
+
         if isEmpty t then
             InternalElt.null'
         elif hasCachedMinimum t then
@@ -333,7 +343,7 @@ module internal PriorityQueue =
             raiseGotInvalidKey t key
 
     let internalAdd (t : PriorityQueue<ExternalEltValue<'a>>) (key : Key) (atTime : TimeNs) (value : 'a) : InternalElt =
-        ensureNotIterating t
+        ensureCanMutate t
         ensureValidKey t key
 
         if Pool.isFull t.Pool then
@@ -345,11 +355,21 @@ module internal PriorityQueue =
 
     // The current slot may already be detached. Record handler errors so the
     // traversal can finish and restore the queue before the caller raises them.
-    let private deliver (handler : ExternalElt -> unit) (alarm : ExternalElt) (failures : byref<exn list>) =
+    let private deliver
+        (t : PriorityQueue<'a>)
+        (handler : ExternalElt -> unit)
+        (alarm : ExternalElt)
+        (failures : byref<exn list>)
+        =
+        t.Delivering <- true
+
         try
-            handler alarm
-        with ex ->
-            failures <- ex :: failures
+            try
+                handler alarm
+            with ex ->
+                failures <- ex :: failures
+        finally
+            t.Delivering <- false
 
     /// [remove_or_re_add_elts] visits each element in the circular doubly-linked list
     ///  [first]. If the element's key is [>= t_min_allowed_key], then it adds the element
@@ -378,7 +398,7 @@ module internal PriorityQueue =
                 addElt t level.Index current
             else
                 t.Length <- t.Length - 1
-                deliver handleRemoved (InternalElt.toExternal pool current) &failures
+                deliver t handleRemoved (InternalElt.toExternal pool current) &failures
                 InternalElt.free pool current
 
             if next = first then cont <- false else current <- next
@@ -507,6 +527,7 @@ module internal PriorityQueue =
 
         {
             IterationDepth = 0
+            Delivering = false
             Length = 0
             Pool = pool
             MinElt = InternalElt.null'
@@ -539,7 +560,7 @@ module internal PriorityQueue =
             InternalElt.unlink pool elt
 
     let remove (t : PriorityQueue<ExternalEltValue<'a>>) (elt : ExternalElt) : unit =
-        ensureNotIterating t
+        ensureCanMutate t
         let pool = t.Pool
         let elt = InternalElt.ofExternalThrowing pool elt
         internalRemove t elt
@@ -553,7 +574,7 @@ module internal PriorityQueue =
         (failures : byref<exn list>)
         : unit
         =
-        ensureNotIterating t
+        ensureCanMutate t
         let level = t.Levels.[0]
 
         if level.Length > 0 then
@@ -572,14 +593,14 @@ module internal PriorityQueue =
                     if next = first then cont <- false else current <- next
 
                     if (InternalElt.atTime pool elt) <= now then
-                        deliver handleFired (InternalElt.toExternal pool elt) &failures
+                        deliver t handleFired (InternalElt.toExternal pool elt) &failures
                         internalRemove t elt
                         InternalElt.free pool elt
                         // We recompute [first] because [internal_remove] may have changed it.
                         first <- slots.[slot]
 
     let change (t : PriorityQueue<ExternalEltValue<'a>>) (elt : ExternalElt) (key : Key) (atTime : TimeNs) : unit =
-        ensureNotIterating t
+        ensureCanMutate t
         ensureValidKey t key
         let pool = t.Pool
         let elt = InternalElt.ofExternalThrowing pool elt
@@ -589,7 +610,7 @@ module internal PriorityQueue =
         internalAddElt t elt
 
     let clear (t : PriorityQueue<ExternalEltValue<'a>>) : unit =
-        ensureNotIterating t
+        ensureCanMutate t
 
         if not (isEmpty t) then
             t.Length <- 0

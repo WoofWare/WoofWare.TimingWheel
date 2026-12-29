@@ -146,6 +146,7 @@ module TimingWheel =
         intervalNumStartUnchecked t (intervalNum t time)
 
     let invariant<'a> (inv : 'a -> unit) (t : TimingWheel<ExternalEltValue<'a>>) : unit =
+        PriorityQueue.ensureNotDelivering t.PriorityQueue
         TimingWheelConfig.invariant t.Config
 
         do
@@ -206,7 +207,7 @@ module TimingWheel =
         : unit
         =
         if toTime > t.Now then
-            PriorityQueue.ensureNotIterating t.PriorityQueue
+            PriorityQueue.ensureCanMutate t.PriorityQueue
             t.Now <- toTime
             let key = intervalNumUnchecked t toTime
             t.NowIntervalNumStart <- intervalNumStartUnchecked t key

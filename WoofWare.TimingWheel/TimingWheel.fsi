@@ -139,7 +139,9 @@ module TimingWheel =
     /// exception is rethrown directly, or several are raised in delivery order in an
     /// <c>AggregateException</c>. Failed callbacks are never retried.
     ///
-    /// Behaviour is unspecified if the callback accesses the timing wheel in any way other than through <c>Alarm</c> functions.
+    /// Use only <c>Alarm</c> functions on this wheel from the callback. Mutating the wheel,
+    /// iterating, checking its invariant or querying the minimum during delivery raises
+    /// <c>InvalidOperationException</c>. Other observations of the wheel are unspecified.
     /// </remarks>
     val advanceClock<'a> : 'a ExternalEltValue TimingWheel -> toTime : TimeNs -> (Alarm -> unit) -> unit
 
@@ -165,8 +167,9 @@ module TimingWheel =
     /// exception is rethrown directly, or several are raised in delivery order in an
     /// <c>AggregateException</c>. Failed callbacks are never retried.
     ///
-    /// Behaviour is unspecified if the callback accesses the timing wheel in any way other than through <c>Alarm</c>
-    /// functions.
+    /// Use only <c>Alarm</c> functions on this wheel from the callback. Mutating the wheel,
+    /// iterating, checking its invariant or querying the minimum during delivery raises
+    /// <c>InvalidOperationException</c>. Other observations of the wheel are unspecified.
     /// </remarks>
     val firePastAlarms : 'a ExternalEltValue TimingWheel -> (Alarm -> unit) -> unit
 
