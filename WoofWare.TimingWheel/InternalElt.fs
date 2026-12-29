@@ -52,15 +52,19 @@ module internal Pool =
             | Header.Used _ -> true
             | _ -> false
 
-    let private growCapacity (capacity : int option) (oldCapacity : int) : int =
+    // Array.MaxLength is unavailable on the target framework.
+    let private maxCapacity = 0X7FFFFFC7
+
+    let growCapacity (capacity : int option) (oldCapacity : int) : int =
         match capacity with
-        | None -> if oldCapacity = 0 then 1 else oldCapacity * 2
+        | None when oldCapacity > maxCapacity / 2 -> maxCapacity
+        | None -> max 1 (oldCapacity * 2)
         | Some capacity ->
             if capacity <= oldCapacity then
                 failwith
                     $"growCapacity too small: new capacity {capacity} should be greater than old capacity {oldCapacity}"
 
-            capacity
+            min maxCapacity capacity
 
     let private unsafeAddToFreeList (p : Pool<'a>) (ptr : int) : unit =
         let nextFree =
@@ -74,11 +78,8 @@ module internal Pool =
     let isFull (p : Pool<'a>) : bool = p.FirstFreeHeader.IsNone
 
     let grow (capacity : int option) (p : Pool<'a>) : unit =
-        // TODO: can probably do better about computing this, I just made up this number from the runtime
-        // https://github.com/dotnet/runtime/blob/1d1bf92fcf43aa6981804dc53c5174445069c9e4/src/libraries/System.Private.CoreLib/src/System/Array.cs#L2258C13-L2258C23
-        let maxCapacity = 0X7FFFFFC7
         let oldCapacity = p.Capacity
-        let capacity = min maxCapacity (growCapacity capacity oldCapacity)
+        let capacity = growCapacity capacity oldCapacity
 
         if capacity = oldCapacity then
             failwith "unable to grow pool which is already at maximum capacity"
@@ -251,9 +252,10 @@ module internal InternalElt =
 
         inv (value pool i)
         let n = next pool i
-        assert (isNull n || i = prev pool n)
         let p = prev pool i
-        assert (isNull p || i = next pool p)
+
+        if not (isValid pool n && isValid pool p && i = prev pool n && i = next pool p) then
+            failwith "inconsistent links in alarm list"
 
     /// Creates an element whose prev and next are both null.
     let create
@@ -309,12 +311,6 @@ module internal InternalElt =
             let next = next pool current
             f current
             if next = head then cont <- false else current <- next
-
-    /// Walk the circular doubly-linked list to obtain its length.
-    let length (pool : Pool<ExternalEltValue<'a>>) (head : InternalElt) : int =
-        let mutable result = 0
-        iter pool head (fun _ -> result <- result + 1)
-        result
 
     /// Finds the max `AtTime` in the circular doubly-linked list of which `head` is a member among elements whose
     /// `Key` is `withKey`.

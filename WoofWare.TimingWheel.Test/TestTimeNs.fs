@@ -6,6 +6,15 @@ open WoofWare.TimingWheel
 [<TestFixture>]
 module TestTimeNs =
 
+    [<Test>]
+    let ``negative spans have a single leading sign`` () =
+        let show = TimeNs.Span.ofInt64Ns >> TimeNs.Span.display
+        Assert.That (show -500_000_000L, Is.EqualTo "-00s.500000000")
+        Assert.That (show -60_000_000_000L, Is.EqualTo "-01m00s.000000000")
+        Assert.That (show -90_061_500_000_000L, Is.EqualTo "-01d01h01m01s.500000000")
+        Assert.That (show -1L, Is.EqualTo (show 0L))
+        Assert.That (show System.Int64.MinValue, Is.EqualTo "-106751d23h47m16s.854775800")
+
     let nextMultipleTests =
         [
             true, 71, 1666750235549516973L
