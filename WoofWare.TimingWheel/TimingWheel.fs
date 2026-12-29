@@ -259,7 +259,7 @@ module TimingWheel =
         let numStart = intervalNumStart t atTime
 
         PriorityQueue.internalAdd t.PriorityQueue atTime numStart value
-        |> InternalElt.toExternal
+        |> InternalElt.toExternal (pool t)
 
     let private raiseThatFarInTheFuture (t : TimingWheel<'a>) (at : TimeNs) : unit =
         failwith $"TimingWheel cannot schedule alarm that far in the future (max: {t.MaxAllowedAlarmTime}; got: {at})"
@@ -277,7 +277,10 @@ module TimingWheel =
 
     let add<'a> (t : TimingWheel<ExternalEltValue<'a>>) (atTime : TimeNs) (value : 'a) : ExternalElt =
         ensureCanScheduleAlarm t atTime
-        InternalElt.toExternal (PriorityQueue.internalAdd t.PriorityQueue (intervalNumUnchecked t atTime) atTime value)
+
+        InternalElt.toExternal
+            (pool t)
+            (PriorityQueue.internalAdd t.PriorityQueue (intervalNumUnchecked t atTime) atTime value)
 
     let remove<'a> (t : TimingWheel<ExternalEltValue<'a>>) (alarm : ExternalElt) : unit =
         PriorityQueue.remove t.PriorityQueue alarm

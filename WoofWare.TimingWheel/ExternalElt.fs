@@ -13,4 +13,7 @@ type ExternalEltValue<'a> =
         mutable Next : EltPointer
     }
 
-type ExternalElt = EltPointer
+/// Identifies one alarm registration. Only the pool holds the alarm's payload.
+[<Sealed>]
+type ExternalElt internal (index : int) =
+    member internal _.Index = index
