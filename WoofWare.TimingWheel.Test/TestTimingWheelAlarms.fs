@@ -475,3 +475,58 @@ alarms:
             snapshotThrows @"System.Exception: TimingWheel got invalid alarm"
             return! fun () -> TimingWheel.Alarm.value t alarm
         }
+
+    [<TestCase("remove")>]
+    [<TestCase("advance")>]
+    [<TestCase("firePast")>]
+    [<TestCase("clear")>]
+    let ``reusing storage never revives an expired alarm`` release =
+        let w = create<int> None (Some [ 2 ]) None (Some TimeNs.Span.nanosecond)
+        let old = TimingWheel.add w TimeNs.epoch 1
+
+        match release with
+        | "remove" -> TimingWheel.remove w old
+        | "advance" -> TimingWheel.advanceClock w (TimeNs.ofInt64NsSinceEpoch 1L) ignore
+        | "firePast" -> TimingWheel.firePastAlarms w ignore
+        | "clear" -> TimingWheel.clear w
+        | _ -> failwith "unknown release path"
+
+        let current = TimingWheel.add w (TimingWheel.now w) 2
+        TimingWheel.mem w old |> shouldEqual false
+        Assert.Catch (fun () -> TimingWheel.remove w old) |> ignore
+        Assert.Catch (fun () -> TimingWheel.Alarm.value w old |> ignore) |> ignore
+
+        Assert.Catch (fun () -> TimingWheel.reschedule w old (TimingWheel.now w))
+        |> ignore
+
+        TimingWheel.Alarm.value w current |> shouldEqual 2
+        TimingWheel.length w |> shouldEqual 1
+        TimingWheel.invariant ignore w
+
+    [<Test>]
+    let ``alarm identity survives growth and rescheduling and is local to its wheel`` () =
+        let make () =
+            create<int> None (Some [ 2 ]) None (Some TimeNs.Span.nanosecond)
+
+        let a, b = make (), make ()
+        let handles = Array.init 65 (fun i -> TimingWheel.add a TimeNs.epoch i)
+
+        for i, handle in Array.indexed handles do
+            let foreign = TimingWheel.add b TimeNs.epoch i
+            TimingWheel.mem a foreign |> shouldEqual false
+            Assert.Catch (fun () -> TimingWheel.remove a foreign) |> ignore
+            TimingWheel.rescheduleAtIntervalNum a handle 1L
+            TimingWheel.Alarm.value a handle |> shouldEqual i
+
+        let mutable count = 0
+
+        TimingWheel.advanceClock
+            a
+            (TimeNs.ofInt64NsSinceEpoch 2L)
+            (fun alarm ->
+                alarm |> shouldEqual handles.[count]
+                count <- count + 1
+            )
+
+        count |> shouldEqual handles.Length
+        TimingWheel.length b |> shouldEqual handles.Length
