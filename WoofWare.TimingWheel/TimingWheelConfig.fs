@@ -16,8 +16,8 @@ module TimingWheelConfig =
 
     (* [max_num_level_bits alarm_precision] returns the number of level bits needed for a
      timing wheel with the specified [alarm_precision] to be able to represent all
-     possible times from [Time_ns.epoch] onward.  Since non-negative times have 62 bits,
-     we require [L <= 62 - A], where [A] is the number of alarm bits and [L] is the
+     possible times from [Time_ns.epoch] onward.  Since non-negative times have 63 bits,
+     we require [L <= 63 - A], where [A] is the number of alarm bits and [L] is the
      number of level bits. *)
     let maxNumLevelBits (p : AlarmPrecision) : NumKeyBits =
         NumKeyBits.maxValue - (AlarmPrecision.numKeyBits p)
@@ -29,7 +29,15 @@ module TimingWheelConfig =
         LevelBits.invariant t.LevelBits
 
     let create (capacity : int option) (levelBits : LevelBits) (alarmPrecision : AlarmPrecision) : TimingWheelConfig =
-        let levelBits = LevelBits.trim levelBits (maxNumLevelBits alarmPrecision)
+        if Option.exists (fun c -> c <= 0) capacity then
+            invalidArg "capacity" "capacity must be strictly positive"
+
+        let levelBits =
+            LevelBits.trim (LevelBits.createThrowing levelBits) (maxNumLevelBits alarmPrecision)
+
+        // Each effective level needs a single array of 2^bits slots indexed by int.
+        if List.exists (fun bits -> bits > 30) levelBits then
+            invalidArg "levelBits" "a level may use at most 30 bits after trimming"
 
         {
             AlarmPrecision = alarmPrecision

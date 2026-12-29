@@ -88,7 +88,9 @@ module TimingWheel =
     val length<'a> : 'a TimingWheel -> int
 
     /// <summary>
-    /// Do something for every (not-yet-fired) alarm in the TimingWheel.
+    /// Visit each pending alarm. Read-only iterations can nest or overlap.
+    /// Mutating the wheel from a visitor raises <c>InvalidOperationException</c>.
+    /// Synchronize all other concurrent access to the wheel, including queries outside a visitor.
     /// </summary>
     val iter<'a> : 'a ExternalEltValue TimingWheel -> (Alarm -> unit) -> unit
 
@@ -132,6 +134,10 @@ module TimingWheel =
     ///
     /// Succeeds if <c>toTime</c> is too far in the future to represent, but subsequent attempts to <c>add</c> will fail in that case.
     ///
+    /// If callbacks throw, delivery continues and all due alarms are removed. Afterwards one
+    /// exception is rethrown directly, or several are raised in delivery order in an
+    /// <c>AggregateException</c>. Failed callbacks are never retried.
+    ///
     /// Behaviour is unspecified if the callback accesses the timing wheel in any way other than through <c>Alarm</c> functions.
     /// </remarks>
     val advanceClock<'a> : 'a ExternalEltValue TimingWheel -> toTime : TimeNs -> (Alarm -> unit) -> unit
@@ -154,6 +160,10 @@ module TimingWheel =
     /// </summary>
     /// <remarks>
     /// Visits all alarms in the current interval, to check their triggering time.
+    ///
+    /// If callbacks throw, delivery continues and all due alarms are removed. Afterwards one
+    /// exception is rethrown directly, or several are raised in delivery order in an
+    /// <c>AggregateException</c>. Failed callbacks are never retried.
     ///
     /// Behaviour is unspecified if the callback accesses the timing wheel in any way other than through <c>Alarm</c>
     /// functions.
@@ -309,4 +319,5 @@ module TimingWheel =
 
     val internal maxTime : TimeNs
     val internal maxIntervalNum<'a> : TimingWheel<'a> -> IntervalNum
+    val internal pool<'a> : TimingWheel<'a> -> Pool<'a>
     val internal intervalNumInternal : TimeNs -> AlarmPrecision -> IntervalNum

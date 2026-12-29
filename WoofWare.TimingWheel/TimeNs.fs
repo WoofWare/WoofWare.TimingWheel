@@ -85,11 +85,14 @@ module TimeNs =
 
         let div (a : Span) (b : Span) : int64 = a / b
 
-        /// A somewhat imprecise ToString function; this rounds to the nearest time
-        /// representable in .NET before displaying.
+        /// Display whole .NET ticks, truncating any sub-tick remainder towards zero.
         let display (t : Span) : string =
-            let ts = System.TimeSpan.FromMilliseconds (float t / 1_000_000.0)
-            let seconds = $"%02d{ts.Seconds}s.%09.0f{(ts.TotalSeconds % 1.0) * 1_000_000_000.0}"
+            // Divide before taking the magnitude so Int64.MinValue is representable.
+            let ticks = toInt64Ns t / 100L
+            let ts = System.TimeSpan (abs ticks)
+            let sign = if ticks < 0L then "-" else ""
+            let nanos = ts.Ticks % System.TimeSpan.TicksPerSecond * 100L
+            let seconds = $"%02d{ts.Seconds}s.%09d{nanos}"
 
             let minutes =
                 if ts.TotalMinutes >= 1.0 then
@@ -103,10 +106,10 @@ module TimeNs =
                 else
                     minutes
 
-            if ts.TotalDays >= 1.0 then
-                $"%02d{ts.Days}d%s{hours}"
+            if ts.Days > 0 then
+                $"%s{sign}%02d{ts.Days}d%s{hours}"
             else
-                hours
+                sign + hours
 
     [<Literal>]
     let maxValueFor1usRounding : TimeNs =

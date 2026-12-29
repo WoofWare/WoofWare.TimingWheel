@@ -125,3 +125,33 @@ module TestAlarmPrecision =
                     TimeNs.Span.display span, AlarmPrecision.display (AlarmPrecision.ofSpanFloorPow2Ns span)
                 )
         }
+
+    [<Test>]
+    let ``invalid exponents never reach a shift or configuration`` () =
+        let rejects f =
+            Assert.Throws<System.ArgumentException> (fun () -> f () |> ignore) |> ignore
+
+        for p in [ System.Int32.MinValue ; -1 ; 63 ; 64 ; System.Int32.MaxValue ] do
+            rejects (fun () -> TimingWheelConfig.create None [ 1 ] p)
+            rejects (fun () -> AlarmPrecision.toSpan p)
+            rejects (fun () -> AlarmPrecision.intervalNum p TimeNs.epoch)
+            rejects (fun () -> AlarmPrecision.intervalNumStart p 1L)
+
+        rejects (fun () -> AlarmPrecision.div AlarmPrecision.oneNanosecond 1)
+        rejects (fun () -> AlarmPrecision.mul 62 1)
+        rejects (fun () -> AlarmPrecision.div 0 System.Int32.MinValue)
+        rejects (fun () -> AlarmPrecision.mul 62 System.Int32.MaxValue)
+
+    [<Test>]
+    let ``all representable precisions distinguish the first tick`` () =
+        for p in 0..62 do
+            let config = TimingWheelConfig.create None [ 1 ] p
+            let wheel = TimingWheel.create<unit> config TimeNs.epoch
+            let tick = TimeNs.ofInt64NsSinceEpoch (1L <<< p)
+            TimingWheel.intervalNumStart wheel 1L |> shouldEqual tick
+
+            TimingWheel.intervalNum wheel (TimeNs.sub tick TimeNs.Span.nanosecond)
+            |> shouldEqual 0L
+
+            TimingWheel.intervalNum wheel tick |> shouldEqual 1L
+            TimingWheel.invariant ignore wheel

@@ -11,6 +11,51 @@ open WoofWare.TimingWheel.Test.TestTimingWheelHelpers
 module TestTimingWheelConfiguration =
 
     [<Test>]
+    let ``the invariant visits each alarm exactly once and checks pool accounting`` () =
+        let w = create<int> None (Some [ 1 ; 1 ]) None (Some TimeNs.Span.nanosecond)
+
+        for i in 0..7 do
+            TimingWheel.addAtIntervalNum w (int64 (i % 4)) i |> ignore
+
+        let visited = ResizeArray<int> ()
+        TimingWheel.invariant visited.Add w
+        visited |> Seq.sort |> Seq.toList |> shouldEqual [ 0..7 ]
+        let pool = TimingWheel.pool w
+        pool.Length <- pool.Length + 1
+        Assert.Catch (fun () -> TimingWheel.invariant ignore w) |> ignore
+
+    [<Test>]
+    let ``the invariant visits alarms added on either side of a tick in overlapping levels`` () =
+        let w = create<int> None (Some [ 1 ; 1 ]) None (Some TimeNs.Span.nanosecond)
+        TimingWheel.addAtIntervalNum w 2L 1 |> ignore
+        TimingWheel.advanceClock w (TimeNs.ofInt64NsSinceEpoch 1L) ignore
+        TimingWheel.addAtIntervalNum w 2L 2 |> ignore
+
+        let visited = ResizeArray<int> ()
+        TimingWheel.invariant visited.Add w
+        visited |> Seq.sort |> Seq.toList |> shouldEqual [ 1 ; 2 ]
+
+    [<Test>]
+    let ``the invariant rejects broken links away from the slot head`` () =
+        let w = create<int> None (Some [ 2 ]) None (Some TimeNs.Span.nanosecond)
+
+        for i in 0..3 do
+            TimingWheel.add w TimeNs.epoch i |> ignore
+
+        (TimingWheel.pool w).Elements.[2].Prev <- ValueNone
+        Assert.Catch (fun () -> TimingWheel.invariant ignore w) |> ignore
+
+    [<Test>]
+    let ``the invariant rejects a cycle that excludes the slot head`` () =
+        let w = createUnit None (Some [ 2 ]) None (Some TimeNs.Span.nanosecond)
+
+        for _ in 0..3 do
+            TimingWheel.add w TimeNs.epoch () |> ignore
+
+        (TimingWheel.pool w).Elements.[3].Next <- ValueSome 1
+        Assert.Catch (fun () -> TimingWheel.invariant ignore w) |> ignore
+
+    [<Test>]
     let ``LevelBits, Config, and MaxAllowedAlarmTime`` () =
         // These times are different from those in the OCaml because we have int64 and not int63.
         (*
@@ -198,3 +243,36 @@ module TestTimingWheelConfiguration =
 
             return! fun () -> TimingWheel.create<unit> config beforeEpoch
         }
+
+    [<Test>]
+    let ``configuration validates raw widths and capacity before allocating`` () =
+        let rejects capacity bits p =
+            Assert.Throws<System.ArgumentException> (fun () -> TimingWheelConfig.create capacity bits p |> ignore)
+            |> ignore
+
+        for bits in
+            [
+                []
+                [ 0 ]
+                [ -1 ]
+                [ 1 ; 0 ]
+                [ 31 ]
+                [ 2 ; 31 ]
+                [ System.Int32.MaxValue ; 1 ]
+            ] do
+            rejects None bits 0
+
+        rejects None [ 1 ; 0 ] 62
+        rejects (Some 0) [ 1 ] 0
+        rejects (Some -1) [ 1 ] 0
+
+    [<Test>]
+    let ``slot count limits apply to the effective widths`` () =
+        TimingWheelConfig.create None [ 30 ] 0 |> ignore
+        let config = TimingWheelConfig.create None [ 31 ] 60
+        let wheel = TimingWheel.create<unit> config TimeNs.epoch
+        TimingWheel.add wheel TimingWheel.maxTime () |> ignore
+        TimingWheel.invariant ignore wheel
+
+        PriorityQueue.computeDiffMaxMinAllowedKey 1 62
+        |> shouldEqual System.Int64.MaxValue
