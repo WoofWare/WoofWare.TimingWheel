@@ -56,6 +56,11 @@
           inherit pname version dotnet-sdk dotnet-runtime;
           name = "WoofWare.TimingWheel";
           src = ./.;
+          useAppHost = false;
+          # The embedded PDB would otherwise record the temporary Nix build directory.
+          preBuild = ''
+            dotnetBuildFlags+=("-p:PathMap=$PWD=/_")
+          '';
           projectFile = "./WoofWare.TimingWheel/WoofWare.TimingWheel.fsproj";
           testProjectFile = "./WoofWare.TimingWheel.Test/WoofWare.TimingWheel.Test.fsproj";
           disabledTests = ["WoofWare.TimingWheel.Test.TestSurface.EnsureVersionIsMonotonic"];
