@@ -18,6 +18,7 @@
         <Compile Include="TestConfig.fs" />
         <Compile Include="TestLevelBits.fs" />
         <Compile Include="TestTimingWheelHelpers.fs" />
+        <Compile Include="TestTimingWheelModel.fs" />
         <Compile Include="TestTimingWheelConfiguration.fs" />
         <Compile Include="TestTimingWheelBasicOperations.fs" />
         <Compile Include="TestTimingWheelAdvanceClock.fs" />
