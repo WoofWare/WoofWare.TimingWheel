@@ -96,40 +96,40 @@ module TestTimingWheelAlarms =
   (alarm2_at (Some(1970-01-01T00:00:10.7374182Z))))
 Reschedule alarm1 after alarm2; alarm2 becomes next.
 ((now 1970-01-01T00:00:00.0000000Z)
-  (next_alarm_fires_at (1970-01-01T00:00:11.8111600Z))
-  (alarm1_at (Some(1970-01-01T00:00:16.1061273Z)))
+  (next_alarm_fires_at (1970-01-01T00:00:11.8111601Z))
+  (alarm1_at (Some(1970-01-01T00:00:16.1061274Z)))
   (alarm2_at (Some(1970-01-01T00:00:10.7374182Z))))
 Advance time past alarm1's original time; nothing fires.
-((now 1970-01-01T00:00:07.5161927Z)
-  (next_alarm_fires_at (1970-01-01T00:00:11.8111600Z))
-  (alarm1_at (Some(1970-01-01T00:00:16.1061273Z)))
+((now 1970-01-01T00:00:07.5161928Z)
+  (next_alarm_fires_at (1970-01-01T00:00:11.8111601Z))
+  (alarm1_at (Some(1970-01-01T00:00:16.1061274Z)))
   (alarm2_at (Some(1970-01-01T00:00:10.7374182Z))))
 Reschedule alarm1 before alarm2 again; alarm1 becomes next.
-((now 1970-01-01T00:00:07.5161927Z)
+((now 1970-01-01T00:00:07.5161928Z)
   (next_alarm_fires_at (1970-01-01T00:00:09.6636764Z))
-  (alarm1_at (Some(1970-01-01T00:00:08.5899345Z)))
+  (alarm1_at (Some(1970-01-01T00:00:08.5899346Z)))
   (alarm2_at (Some(1970-01-01T00:00:10.7374182Z))))
 Advance time past alarm1, alarm1 fires but alarm2 does not.
 ((now 1970-01-01T00:00:09.6636764Z)
-  (next_alarm_fires_at (1970-01-01T00:00:11.8111600Z))
+  (next_alarm_fires_at (1970-01-01T00:00:11.8111601Z))
   (alarm1_at ())
   (alarm2_at (Some(1970-01-01T00:00:10.7374182Z))))
 Cannot reschedule the already-fired alarm1.
 Timing_wheel cannot reschedule alarm not in timing wheel
 ((now 1970-01-01T00:00:09.6636764Z)
-  (next_alarm_fires_at (1970-01-01T00:00:11.8111600Z))
+  (next_alarm_fires_at (1970-01-01T00:00:11.8111601Z))
   (alarm1_at ())
   (alarm2_at (Some(1970-01-01T00:00:10.7374182Z))))
 Cannot reschedule before current time.
 TimingWheel cannot schedule alarm for 8589934592 before start of current interval (9663676416)
 ((now 1970-01-01T00:00:09.6636764Z)
-  (next_alarm_fires_at (1970-01-01T00:00:11.8111600Z))
+  (next_alarm_fires_at (1970-01-01T00:00:11.8111601Z))
   (alarm1_at ())
   (alarm2_at (Some(1970-01-01T00:00:10.7374182Z))))
 Cannot reschedule arbitrarily far in the future.
 TimingWheel cannot schedule alarm that far in the future (max: 1109175304191; got: 1110249046015)
 Fire alarm 2.
-((now 1970-01-01T00:00:11.8111600Z)
+((now 1970-01-01T00:00:11.8111601Z)
   (next_alarm_fires_at (ValueNone))
   (alarm1_at ())
   (alarm2_at ()))"
@@ -147,40 +147,40 @@ Fire alarm 2.
   (alarm2_at (Some(1970-01-01T00:00:10.7374182Z))))
 Reschedule alarm1 after alarm2; alarm2 becomes next.
 ((now 1970-01-01T00:00:00.0000000Z)
-  (next_alarm_fires_at (1970-01-01T00:00:11.8111600Z))
-  (alarm1_at (Some(1970-01-01T00:00:16.1061273Z)))
+  (next_alarm_fires_at (1970-01-01T00:00:11.8111601Z))
+  (alarm1_at (Some(1970-01-01T00:00:16.1061274Z)))
   (alarm2_at (Some(1970-01-01T00:00:10.7374182Z))))
 Advance time past alarm1's original time; nothing fires.
-((now 1970-01-01T00:00:07.5161927Z)
-  (next_alarm_fires_at (1970-01-01T00:00:11.8111600Z))
-  (alarm1_at (Some(1970-01-01T00:00:16.1061273Z)))
+((now 1970-01-01T00:00:07.5161928Z)
+  (next_alarm_fires_at (1970-01-01T00:00:11.8111601Z))
+  (alarm1_at (Some(1970-01-01T00:00:16.1061274Z)))
   (alarm2_at (Some(1970-01-01T00:00:10.7374182Z))))
 Reschedule alarm1 before alarm2 again; alarm1 becomes next.
-((now 1970-01-01T00:00:07.5161927Z)
+((now 1970-01-01T00:00:07.5161928Z)
   (next_alarm_fires_at (1970-01-01T00:00:09.6636764Z))
-  (alarm1_at (Some(1970-01-01T00:00:08.5899345Z)))
+  (alarm1_at (Some(1970-01-01T00:00:08.5899346Z)))
   (alarm2_at (Some(1970-01-01T00:00:10.7374182Z))))
 Advance time past alarm1, alarm1 fires but alarm2 does not.
 ((now 1970-01-01T00:00:09.6636764Z)
-  (next_alarm_fires_at (1970-01-01T00:00:11.8111600Z))
+  (next_alarm_fires_at (1970-01-01T00:00:11.8111601Z))
   (alarm1_at ())
   (alarm2_at (Some(1970-01-01T00:00:10.7374182Z))))
 Cannot reschedule the already-fired alarm1.
 Timing_wheel cannot reschedule alarm not in timing wheel
 ((now 1970-01-01T00:00:09.6636764Z)
-  (next_alarm_fires_at (1970-01-01T00:00:11.8111600Z))
+  (next_alarm_fires_at (1970-01-01T00:00:11.8111601Z))
   (alarm1_at ())
   (alarm2_at (Some(1970-01-01T00:00:10.7374182Z))))
 Cannot reschedule before current time.
 TimingWheel cannot schedule alarm for 8589934592 before start of current interval (9663676416)
 ((now 1970-01-01T00:00:09.6636764Z)
-  (next_alarm_fires_at (1970-01-01T00:00:11.8111600Z))
+  (next_alarm_fires_at (1970-01-01T00:00:11.8111601Z))
   (alarm1_at ())
   (alarm2_at (Some(1970-01-01T00:00:10.7374182Z))))
 Cannot reschedule arbitrarily far in the future.
 TimingWheel cannot schedule alarm that far in the future (max: 1109175304191; got: 1109175304192)
 Fire alarm 2.
-((now 1970-01-01T00:00:11.8111600Z)
+((now 1970-01-01T00:00:11.8111601Z)
   (next_alarm_fires_at (ValueNone))
   (alarm1_at ())
   (alarm2_at ()))"
@@ -278,7 +278,7 @@ start: 1970-01-01T00:00:00.0000000Z
 maxIntervalNum: 8589934591
 now: 1970-01-01T00:00:00.0000000Z
 alarms:
-2262-04-11T23:47:16.8547760Z
+2262-04-11T23:47:16.8547758Z
 "
 
             return TimingWheel.display t

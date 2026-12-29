@@ -42,8 +42,9 @@ module AlarmPrecision =
     let intervalNum (t : AlarmPrecision) (time : TimeNs) : int64 =
         TimeNs.toInt64NsSinceEpoch time >>> validate t
 
+    /// The start of this signed interval. Raises OverflowException if the instant is unrepresentable.
     let intervalNumStart (p : AlarmPrecision) (intervalNum : int64) : TimeNs =
-        intervalNum <<< validate p |> TimeNs.ofInt64NsSinceEpoch
+        Checked.(*) intervalNum (1L <<< validate p) |> TimeNs.ofInt64NsSinceEpoch
 
     let ofSpanFloorPow2Ns (span : TimeNs.Span) : AlarmPrecision =
         if span <= TimeNs.Span.zero then
