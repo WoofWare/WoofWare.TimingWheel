@@ -171,9 +171,17 @@ module TimeNs =
         let canEqualAfter = defaultArg canEqualAfter false
         nextMultipleInternal "nextMultiple" canEqualAfter base_ after interval
 
-    /// A slightly imprecise display of this instant, interpreting `epoch` as the Unix epoch.
-    /// This is imprecise because it's rounded to the nearest time representable in .NET before display.
+    /// Display this instant relative to the Unix epoch, rounded to the nearest .NET tick (100 ns).
+    /// Midpoints round to the even tick.
     let display (t : TimeNs) : string =
-        let ts = System.TimeSpan.FromMilliseconds (float<int64<_>> t / 1_000_000.0)
-        let dt = System.DateTime.UnixEpoch + ts
-        dt.ToString "O"
+        let nanos = toInt64NsSinceEpoch t
+        let ticks = nanos / 100L
+        let remainder = abs (nanos % 100L)
+
+        let rounded =
+            if remainder > 50L || (remainder = 50L && ticks % 2L <> 0L) then
+                ticks + int64 (sign nanos)
+            else
+                ticks
+
+        System.DateTime.UnixEpoch.AddTicks(rounded).ToString "O"

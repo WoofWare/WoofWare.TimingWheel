@@ -227,3 +227,27 @@ module TestTimeNs =
                             Assert.Throws<System.OverflowException> (fun () -> run () |> ignore) |> ignore
                         else
                             Assert.That (run (), Is.EqualTo (time (int64 expected)))
+
+    [<Test>]
+    let ``instant display rounds to the nearest tick with ties to even`` () =
+        let random = System.Random 54703
+
+        let check nanos =
+            let ticks =
+                System.Decimal.Round (decimal<int64> nanos / 100M, System.MidpointRounding.ToEven)
+
+            let expected = System.DateTime.UnixEpoch.AddTicks(int64<decimal> ticks).ToString "O"
+            let actual = TimeNs.display (TimeNs.ofInt64NsSinceEpoch nanos)
+            Assert.That (actual, Is.EqualTo expected, $"Displaying {nanos} ns")
+
+        check System.Int64.MinValue
+        check System.Int64.MaxValue
+
+        for near in [ 0L ; 1_700_000_000_000_000_000L ; -1_700_000_000_000_000_000L ] do
+            for offset in -200L .. 200L do
+                check (near + offset)
+
+        for _ in 1..1000 do
+            let nanos = random.NextInt64 (System.Int64.MinValue, System.Int64.MaxValue)
+            check nanos
+            check (nanos / 100L * 100L)
