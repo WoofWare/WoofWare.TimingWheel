@@ -34,6 +34,29 @@ module TestTimingWheelBasicOperations =
         TimingWheel.firePastAlarms w deliver
         Seq.toList seen |> shouldEqual [ 6 ; 8 ; 9 ]
 
+    [<TestCase(true)>]
+    [<TestCase(false)>]
+    let ``rescheduling within one interval moves the alarm to the back of the delivery order`` firePast =
+        let ns = TimeNs.ofInt64NsSinceEpoch
+        let w = create<string> None (Some [ 2 ]) None (Some (TimeNs.Span.ofInt64Ns 8L))
+        let a = TimingWheel.add w (ns 5L) "A"
+        TimingWheel.add w (ns 6L) "B" |> ignore
+        TimingWheel.add w (ns 1L) "C" |> ignore
+        TimingWheel.reschedule w a (ns 2L)
+        let seen = ResizeArray<string> ()
+
+        let deliver alarm =
+            seen.Add (TimingWheel.Alarm.value w alarm)
+
+        if firePast then
+            TimingWheel.advanceClock w (ns 6L) deliver
+            seen.Count |> shouldEqual 0
+            TimingWheel.firePastAlarms w deliver
+        else
+            TimingWheel.advanceClock w (ns 8L) deliver
+
+        Seq.toList seen |> shouldEqual [ "B" ; "C" ; "A" ]
+
     [<Test>]
     let ``initial scheduling limit with default levels and nanosecond precision`` () =
         let w = createUnit None None None (Some TimeNs.Span.nanosecond)

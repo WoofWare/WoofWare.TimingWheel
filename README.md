@@ -18,9 +18,7 @@ To quote the original documentation:
 
 > A timing wheel is a specialized priority queue for a set of time-based alarms.
 
-More completely, again quoted from the original documentation:
-
-## A specialized priority queue for a set of time-based alarms.
+## Scheduling and delivery
 
 A timing wheel maintains a clock and a set of alarms. The caller moves the clock
 and receives alarms synchronously. Each wheel divides time from the epoch into
@@ -31,9 +29,10 @@ its end.
   intervals. An alarm scheduled exactly at the new clock time remains pending.
 - `firePastAlarms` keeps the clock fixed and fires alarms scheduled at or before
   the current time, including alarms in the current interval.
-- `advanceClockStopAtNextAlarm` limits the advance to the time returned by
-  `minAlarmTimeInMinInterval`. The alarm stays pending. Call `firePastAlarms`
-  to deliver due alarms before trying to advance again.
+- `advanceClockStopAtNextAlarm` advances towards the target, stopping at the
+  earliest scheduled time if it comes first. It leaves every alarm pending.
+  If any alarm is already due, the clock stays put. Call `firePastAlarms` to
+  deliver due alarms before trying to advance again.
 
 For example, with 8 ns intervals and alarms at 6 ns and 8 ns, advancing from
 0 ns to 8 ns delivers only the first alarm. Calling `firePastAlarms` at 8 ns
@@ -43,17 +42,21 @@ Alarms never fire early. A large jump may deliver an alarm long after its
 scheduled time. After an advance, all remaining alarms belong to the current
 interval or a later one.
 
+Within the earliest occupied interval, `minAlarmTimeInMinInterval` and
+`maxAlarmTimeInMinInterval` return the earliest and latest scheduled times.
+Both return `ValueNone` when the wheel is empty.
+
+Alarms from the same interval delivered in one call fire in insertion order.
+Rescheduling moves an alarm to the back of its destination interval, even
+when the interval stays the same. For example, if you add alarms at 6 ns
+and then 1 ns in an 8 ns interval, advancing to 8 ns delivers the 6 ns alarm
+first. To process alarms in time order, alternate `advanceClockStopAtNextAlarm`
+and `firePastAlarms` from the start of the interval.
+
 ### Implementation
 
-The priority queue uses interval numbers as keys. The minimum and maximum time
-queries select a slot containing the earliest interval and inspect alarms for
-that interval in that slot. If an interval spans multiple levels, these queries
-can miss alarms in other slots. In that case, `advanceClockStopAtNextAlarm`
-can pass the earliest scheduled time within the interval.
-
-Alarms added to the same slot for the same interval keep their insertion order
-when delivered together. Rescheduling appends an alarm to its destination slot.
-There is no ordering guarantee across separate slots.
+The priority queue uses interval numbers as keys. It keeps all alarms for a
+given interval together as they move between levels.
 
 The priority queue is implemented with an array of levels of decreasing precision,
 with the lowest level having the most precision and storing the closest upcoming
