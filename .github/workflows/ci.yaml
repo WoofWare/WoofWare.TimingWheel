@@ -40,8 +40,11 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@ab0a9732c6464e5bb81efb82a2103c7d98f0946f
-      - name: Enable Nix cache
-        uses: DeterminateSystems/magic-nix-cache-action@b8276522d77f21bf19d3574e5bc99186a6c7aa6c
+      - name: Read from Cachix
+        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        with:
+          name: smaug123
+          skipPush: true
       - name: Build
         run: nix build
       - name: Reproducibility check
@@ -93,7 +96,7 @@ jobs:
       - name: Enable Nix cache
         uses: DeterminateSystems/magic-nix-cache-action@b8276522d77f21bf19d3574e5bc99186a6c7aa6c
       - name: Run link checker
-        run: nix develop --command markdown-link-check README.md
+        run: nix develop --command lychee README.md
 
   nuget-pack:
     runs-on: ubuntu-latest
@@ -121,6 +124,7 @@ jobs:
     needs: [nuget-pack]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - name: Download NuGet artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -128,7 +132,15 @@ jobs:
           path: packed
       - name: Check NuGet contents
         # Verify that there is exactly one nupkg in the artifact that would be NuGet published
-        run: if [[ $(find packed -maxdepth 1 -name 'WoofWare.TimingWheel.*.nupkg' -printf c | wc -c) -ne "1" ]]; then exit 1; fi
+        shell: bash
+        run: |
+          packages=(packed/WoofWare.TimingWheel.*.nupkg)
+          [[ ${#packages[@]} == 1 && -f ${packages[0]} ]]
+          for notice in LICENCE*.md; do
+            jq -e --arg notice "$notice" \
+              '.pathFilters | index($notice) // error("Missing version path filter for \($notice)")' version.json >/dev/null
+            unzip -p "${packages[0]}" "$notice" | cmp - "$notice"
+          done
 
   github-release-dry-run:
     runs-on: ubuntu-latest

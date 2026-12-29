@@ -85,11 +85,14 @@ module TimeNs =
 
         let div (a : Span) (b : Span) : int64 = a / b
 
-        /// A somewhat imprecise ToString function; this rounds to the nearest time
-        /// representable in .NET before displaying.
+        /// Display whole .NET ticks, truncating any sub-tick remainder towards zero.
         let display (t : Span) : string =
-            let ts = System.TimeSpan.FromMilliseconds (float t / 1_000_000.0)
-            let seconds = $"%02d{ts.Seconds}s.%09.0f{(ts.TotalSeconds % 1.0) * 1_000_000_000.0}"
+            // Divide before taking the magnitude so Int64.MinValue is representable.
+            let ticks = toInt64Ns t / 100L
+            let ts = System.TimeSpan (abs ticks)
+            let sign = if ticks < 0L then "-" else ""
+            let nanos = ts.Ticks % System.TimeSpan.TicksPerSecond * 100L
+            let seconds = $"%02d{ts.Seconds}s.%09d{nanos}"
 
             let minutes =
                 if ts.TotalMinutes >= 1.0 then
@@ -103,10 +106,10 @@ module TimeNs =
                 else
                     minutes
 
-            if ts.TotalDays >= 1.0 then
-                $"%02d{ts.Days}d%s{hours}"
+            if ts.Days > 0 then
+                $"%s{sign}%02d{ts.Days}d%s{hours}"
             else
-                hours
+                sign + hours
 
     [<Literal>]
     let maxValueFor1usRounding : TimeNs =
@@ -145,19 +148,24 @@ module TimeNs =
         if interval <= Span.zero then
             failwith $"%s{name} got nonpositive interval"
 
-        let baseToAfter = diff after base_
-
-        if baseToAfter < Span.zero then
-            // after < base, so choose k = 0
+        if after < base_ then
             base_
         else
-            let next = add base_ (Span.scaleInt64 interval (Span.div baseToAfter interval))
+            // The nonnegative distance can require all 64 bits. Unsigned subtraction
+            // modulo 2^64 gives the exact distance even across the epoch.
+            let distance =
+                uint64 (toInt64NsSinceEpoch after) - uint64 (toInt64NsSinceEpoch base_)
 
-            if next > after || (canEqualAfter && next = after) then
-                next
+            let remainder =
+                distance % uint64 (Span.toInt64Ns interval) |> int64 |> Span.ofInt64Ns
+
+            if canEqualAfter && remainder = Span.zero then
+                after
             else
-                add next interval
+                Checked.(+) after (ofSpanSinceEpoch (interval - remainder))
 
+    /// Find the first nonnegative multiple of the interval from the base that lies
+    /// after the threshold. Raises OverflowException if the result is unrepresentable.
     /// Default `canEqualAfter` is `false`.
     let nextMultiple (canEqualAfter : bool option) (base_ : TimeNs) (after : TimeNs) (interval : Span) : TimeNs =
         let canEqualAfter = defaultArg canEqualAfter false

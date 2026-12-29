@@ -153,3 +153,11 @@ intervalNumStart got too large intervalNum: 9223372036854775807, max was 8589934
             snapshotThrows @"System.Exception: minAlarmTimeInMinIntervalThrowing of empty timing wheel"
             return! fun () -> TimingWheel.minAlarmTimeInMinIntervalThrowing t
         }
+
+    [<Test>]
+    let ``pool growth saturates before doubling exceeds the array limit`` () =
+        Pool.growCapacity None 0 |> shouldEqual 1
+        Pool.growCapacity None 512 |> shouldEqual 1024
+
+        for capacity in [ 0x7FFFFFC7 / 2 + 1 ; 1 <<< 30 ; 0x7FFFFFC6 ] do
+            Pool.growCapacity None capacity |> shouldEqual 0x7FFFFFC7

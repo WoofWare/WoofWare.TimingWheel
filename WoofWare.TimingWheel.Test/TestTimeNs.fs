@@ -6,6 +6,15 @@ open WoofWare.TimingWheel
 [<TestFixture>]
 module TestTimeNs =
 
+    [<Test>]
+    let ``negative spans have a single leading sign`` () =
+        let show = TimeNs.Span.ofInt64Ns >> TimeNs.Span.display
+        Assert.That (show -500_000_000L, Is.EqualTo "-00s.500000000")
+        Assert.That (show -60_000_000_000L, Is.EqualTo "-01m00s.000000000")
+        Assert.That (show -90_061_500_000_000L, Is.EqualTo "-01d01h01m01s.500000000")
+        Assert.That (show -1L, Is.EqualTo (show 0L))
+        Assert.That (show System.Int64.MinValue, Is.EqualTo "-106751d23h47m16s.854775800")
+
     let nextMultipleTests =
         [
             true, 71, 1666750235549516973L
@@ -195,3 +204,26 @@ module TestTimeNs =
 
         if not canEqualAfter && prevMultiple > after then
             failwith "result is not the smallest valid multiple (prevMultiple > after when not canEqualAfter)"
+
+    [<Test>]
+    let ``nextMultiple matches unbounded arithmetic across the signed range`` () =
+        let lo, hi = System.Int64.MinValue, System.Int64.MaxValue
+        let inputs = [ lo ; lo + 1L ; -7L ; -1L ; 0L ; 1L ; 7L ; hi - 1L ; hi ]
+        let time = TimeNs.ofInt64NsSinceEpoch
+
+        for origin in inputs do
+            for after in inputs do
+                for step in [ 1L ; 2L ; 7L ; hi ] do
+                    for inclusive in [ true ; false ] do
+                        let threshold = bigint after + (if inclusive then 0I else 1I)
+                        let distance = max 0I (threshold - bigint origin)
+                        let count = (distance + bigint step - 1I) / bigint step
+                        let expected = bigint origin + count * bigint step
+
+                        let run () =
+                            TimeNs.nextMultiple (Some inclusive) (time origin) (time after) (TimeNs.Span.ofInt64Ns step)
+
+                        if expected > bigint hi then
+                            Assert.Throws<System.OverflowException> (fun () -> run () |> ignore) |> ignore
+                        else
+                            Assert.That (run (), Is.EqualTo (time (int64 expected)))

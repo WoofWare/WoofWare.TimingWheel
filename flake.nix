@@ -17,8 +17,8 @@
         config.allowUnfree = true;
       };
       pname = "WoofWare.TimingWheel";
-      dotnet-sdk = pkgs.dotnetCorePackages.sdk_9_0;
-      dotnet-runtime = pkgs.dotnetCorePackages.runtime_9_0;
+      dotnet-sdk = pkgs.dotnetCorePackages.sdk_11_0;
+      dotnet-runtime = pkgs.dotnetCorePackages.runtime_11_0;
       version = "0.1";
       dotnetTool = dllOverride: toolName: toolVersion: hash:
         pkgs.stdenvNoCC.mkDerivation rec {
@@ -56,6 +56,11 @@
           inherit pname version dotnet-sdk dotnet-runtime;
           name = "WoofWare.TimingWheel";
           src = ./.;
+          useAppHost = false;
+          # F# also sizes the debug directory from the absolute PDB path before path mapping.
+          preBuild = ''
+            dotnetBuildFlags+=("-p:PathMap=$PWD=/_" "-p:EmbeddedPdbRoot=/_")
+          '';
           projectFile = "./WoofWare.TimingWheel/WoofWare.TimingWheel.fsproj";
           testProjectFile = "./WoofWare.TimingWheel.Test/WoofWare.TimingWheel.Test.fsproj";
           disabledTests = ["WoofWare.TimingWheel.Test.TestSurface.EnsureVersionIsMonotonic"];
@@ -69,7 +74,7 @@
         DOTNET_EnableDiagnostics = "0";
         packages = [
           pkgs.alejandra
-          pkgs.nodePackages.markdown-link-check
+          pkgs.lychee
           pkgs.shellcheck
           pkgs.xmlstarlet
           pkgs.claude-code
