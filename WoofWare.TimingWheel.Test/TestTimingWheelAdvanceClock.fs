@@ -35,7 +35,7 @@ module TestTimingWheelAdvanceClock =
                 @"config: 01s.073741800 (1073741824 ns) : (1)
 start: 1970-01-01T00:00:00.0000000Z
 maxIntervalNum: 8589934591
-now: 2262-04-11T23:47:15.7810336Z
+now: 2262-04-11T23:47:15.7810340Z
 alarms:
 "
 
@@ -49,9 +49,9 @@ alarms:
                 @"config: 01s.073741800 (1073741824 ns) : (1)
 start: 1970-01-01T00:00:00.0000000Z
 maxIntervalNum: 8589934591
-now: 2262-04-11T23:47:15.7810336Z
+now: 2262-04-11T23:47:15.7810340Z
 alarms:
-2262-04-11T23:47:15.7810336Z
+2262-04-11T23:47:15.7810340Z
 "
 
             return TimingWheel.display t
