@@ -29,9 +29,39 @@ module TimeNs =
         /// A span of no time at all.
         let zero : Span = 0L<span>
 
-        /// Multiplicatively scale the span by this multiplicand.
-        let scale (s : Span) (f : float) : Span =
-            System.Math.Round (float<int64<span>> s * f) |> int64<float> |> (*) 1L<span>
+        let private roundedProduct (parameter : string) (nanos : int64) (factor : float) : Span =
+            if not (System.Double.IsFinite factor) then
+                invalidArg parameter "expected a finite number"
+
+            if nanos = 0L || factor = 0.0 then
+                zero
+            elif abs factor <= float (1L <<< 53) && System.Math.Truncate factor = factor then
+                Checked.(*) nanos (int64 factor) |> ofInt64Ns
+            else
+                // Write the exact double as a signed 53-bit integer times a power of two.
+                // Converting nanos to double first can change the tick even for a factor of 1.
+                let exponent = System.Math.ILogB factor - 52
+                let significand = System.Math.ScaleB (factor, -exponent) |> int64<float>
+                let product = bigint nanos * bigint significand
+
+                let rounded =
+                    if exponent >= 0 then
+                        product <<< exponent
+                    else
+                        let divisor = 1I <<< -exponent
+                        let whole, remainder = bigint.DivRem (product, divisor)
+                        let twice = 2I * abs remainder
+
+                        if twice > divisor || (twice = divisor && not whole.IsEven) then
+                            whole + bigint product.Sign
+                        else
+                            whole
+
+                int64<bigint> rounded |> ofInt64Ns
+
+        /// Multiply by a finite factor, rounding to the nearest nanosecond (ties to even).
+        /// Raises OverflowException if the rounded result is unrepresentable.
+        let scale (s : Span) (f : float) : Span = roundedProduct "f" (toInt64Ns s) f
 
         /// Multiplicatively scale the span by this multiplicand.
         let scaleInt64 (s : Span) (i : int64) : Span = s * i
@@ -77,9 +107,10 @@ module TimeNs =
         [<Literal>]
         let minValueFor1usRounding : Span = -maxValueFor1usRounding
 
-        /// The span consisting of this many seconds (rounded to the nearest representable nanosecond).
+        /// Convert finite seconds to the nearest nanosecond (ties to even).
+        /// Raises OverflowException if the rounded result is unrepresentable.
         let ofSec (secs : float) : Span =
-            System.Math.Round (secs * float second) |> int64<float> |> (*) 1L<span>
+            roundedProduct "secs" (toInt64Ns second) secs
 
         let isPositive (s : Span) : bool = s > 0L<span>
 
