@@ -61,7 +61,7 @@ module internal PriorityQueue =
     let computeDiffMaxMinAllowedKey (levelBits : NumKeyBits) (bitsPerSlot : NumKeyBits) =
         let bits = levelBits + bitsPerSlot in
 
-        if bits = NumKeyBits.MaxValue then
+        if bits = NumKeyBits.maxValue then
             Span.maxValue
         else
             Span.pred (Key.numKeys bits)
