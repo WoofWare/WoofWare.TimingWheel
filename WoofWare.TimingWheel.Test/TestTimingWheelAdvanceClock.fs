@@ -749,3 +749,87 @@ alarms:
         let allocated = System.GC.GetAllocatedBytesForCurrentThread () - before
         allocated |> shouldEqual 0L
         TimingWheel.length w |> shouldEqual 1
+
+    [<Test>]
+    let ``handlers cannot mutate or traverse a wheel mid-delivery`` () =
+        let ns = TimeNs.ofInt64NsSinceEpoch
+
+        for precision in [ 0 ; 1 ; 3 ; 10 ] do
+            let boundary = 1L <<< precision
+
+            for firePast in [ true ; false ] do
+                for operation in 0..10 do
+                    let config = TimingWheelConfig.create None [ 1 ; 1 ] precision
+                    let w = TimingWheel.create<int> config (ns (boundary - 1L))
+                    let first = TimingWheel.add w (ns (boundary - 1L)) 1
+                    let second = TimingWheel.add w TimeNs.epoch 2
+                    let future = TimingWheel.add w (ns boundary) 3
+                    let delivered = ResizeArray<int> ()
+
+                    let handle alarm =
+                        delivered.Add (TimingWheel.Alarm.value w alarm)
+
+                        if alarm = first then
+                            TimingWheel.Alarm.atTime w alarm |> shouldEqual (ns (boundary - 1L))
+                            TimingWheel.Alarm.intervalNum w alarm |> shouldEqual 0L
+
+                            match operation with
+                            | 0 -> TimingWheel.remove w alarm
+                            | 1 -> TimingWheel.remove w second
+                            | 2 -> TimingWheel.clear w
+                            | 3 -> TimingWheel.add w (ns boundary) 4 |> ignore
+                            | 4 -> TimingWheel.reschedule w alarm (ns boundary)
+                            | 5 -> TimingWheel.advanceClock w (ns (2L * boundary)) ignore
+                            | 6 -> TimingWheel.firePastAlarms w ignore
+                            | 7 -> TimingWheel.advanceClockStopAtNextAlarm w (ns (2L * boundary)) ignore
+                            | 8 -> TimingWheel.iter w ignore
+                            | 9 -> TimingWheel.minAlarmIntervalNum w |> ignore
+                            | _ -> TimingWheel.invariant ignore w
+
+                    Assert.Throws<System.InvalidOperationException> (fun () ->
+                        if firePast then
+                            TimingWheel.firePastAlarms w handle
+                        else
+                            TimingWheel.advanceClock w (ns boundary) handle
+                    )
+                    |> ignore
+
+                    Seq.toList delivered |> shouldEqual [ 1 ; 2 ]
+                    TimingWheel.mem w first |> shouldEqual false
+                    TimingWheel.mem w second |> shouldEqual false
+                    TimingWheel.mem w future |> shouldEqual true
+                    TimingWheel.length w |> shouldEqual 1
+                    TimingWheel.invariant ignore w
+                    TimingWheel.advanceClock w (ns (2L * boundary)) handle
+                    Seq.toList delivered |> shouldEqual [ 1 ; 2 ; 3 ]
+                    TimingWheel.invariant ignore w
+
+    [<Test>]
+    let ``delivery rejects scheduling before consulting a moving scheduling limit`` () =
+        for p in [ 0 ; 1 ; 3 ; 10 ] do
+            let config = TimingWheelConfig.create None [ 1 ] p
+
+            for targetKey in [ 1L ; 2L ] do
+                let w = TimingWheel.create<unit> config TimeNs.epoch
+                let target = TimingWheel.intervalNumStart w targetKey
+                TimingWheel.maxAllowedAlarmIntervalNum w |> shouldEqual 1L
+                let alarm = TimingWheel.add w TimeNs.epoch ()
+                let mutable calls = 0
+
+                let handle a =
+                    calls <- calls + 1
+
+                    let rejects f =
+                        Assert.Throws<System.InvalidOperationException> (fun () -> f ()) |> ignore
+
+                    rejects (fun () -> TimingWheel.add w target () |> ignore)
+                    rejects (fun () -> TimingWheel.addAtIntervalNum w targetKey () |> ignore)
+                    rejects (fun () -> TimingWheel.reschedule w a target)
+                    rejects (fun () -> TimingWheel.rescheduleAtIntervalNum w a targetKey)
+
+                TimingWheel.advanceClock w target handle
+                calls |> shouldEqual 1
+                TimingWheel.mem w alarm |> shouldEqual false
+                TimingWheel.isEmpty w |> shouldEqual true
+                TimingWheel.add w target () |> ignore
+                TimingWheel.invariant ignore w
