@@ -1,11 +1,13 @@
 {
-  "version": "0.7",
+  "version": "0.8",
   "publicReleaseRefSpec": [
     "^refs/heads/main$"
   ],
   "pathFilters": [
     "WoofWare.TimingWheel",
     "README.md",
+    "LICENCE.md",
+    "LICENCE_janestreet.md",
     "Directory.Build.props"
   ]
 }

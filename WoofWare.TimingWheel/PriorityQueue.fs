@@ -14,7 +14,7 @@ type internal Elt = ExternalElt
 
 [<RequireQualifiedAccess>]
 module internal Elt =
-    let null' = ExternalElt.None
+    let null' = ExternalElt -1
 
     let at (p : PriorityQueue<ExternalEltValue<'a>>) (t : ExternalElt) : TimeNs =
         InternalElt.atTime p.Pool (InternalElt.ofExternalThrowing p.Pool t)
@@ -55,7 +55,8 @@ module internal PriorityQueue =
                         InternalElt.iter pool elt f
 
 
-    let iter (t : PriorityQueue<ExternalEltValue<'a>>) (f : Elt -> unit) : unit = internalIter t f
+    let iter (t : PriorityQueue<ExternalEltValue<'a>>) (f : Elt -> unit) : unit =
+        internalIter t (fun elt -> f (InternalElt.toExternal t.Pool elt))
 
     let computeDiffMaxMinAllowedKey (levelBits : NumKeyBits) (bitsPerSlot : NumKeyBits) =
         let bits = levelBits + bitsPerSlot in
@@ -258,21 +259,22 @@ module internal PriorityQueue =
     let internal raiseAddEltKeyOutOfLevelBounds (key : Key) (level : Level) =
         failwith $"PriorityQueue.addElt key {key} out of level bounds: {level}"
 
-    let addElt (t : PriorityQueue<ExternalEltValue<'a>>) elt =
+    let addElt (t : PriorityQueue<ExternalEltValue<'a>>) levelCount elt =
         let pool = t.Pool
         let key = InternalElt.key pool elt
 
         if not (key >= minAllowedKey t && key <= maxAllowedKey t) then
             raiseAddEltKeyOutOfBounds key t
 
-        // Find the lowest level that will hold [elt].
-        let levelIndex =
-            let mutable levelIndex = 0
+        // Adjacent levels can overlap while the lower level advances one slot at a time.
+        // Keep each key with its existing peers until the higher level releases that slot.
+        // During migration only levels below the source have their new bounds.
+        let mutable levelIndex = 0
 
-            while key > t.Levels.[levelIndex].MaxAllowedKey do
-                levelIndex <- levelIndex + 1
-
-            levelIndex
+        while levelIndex + 1 < levelCount
+              && t.Levels.[levelIndex].MaxAllowedKey < Key.maxValue
+              && t.Levels.[levelIndex + 1].MinAllowedKey <= key do
+            levelIndex <- levelIndex + 1
 
         let level = t.Levels.[levelIndex]
 
@@ -298,7 +300,7 @@ module internal PriorityQueue =
             t.MinElt <- elt
             t.EltKeyLowerBound <- key
 
-        addElt t elt
+        addElt t (numLevels t) elt
         t.Length <- t.Length + 1
 
     let internal raiseGotInvalidKey (t : PriorityQueue<'a>) (key : Key) : unit =
@@ -341,10 +343,10 @@ module internal PriorityQueue =
             level.Length <- level.Length - 1
 
             if (InternalElt.key pool current) >= tMinAllowedKey then
-                addElt t current
+                addElt t level.Index current
             else
                 t.Length <- t.Length - 1
-                handleRemoved (InternalElt.toExternal current)
+                handleRemoved (InternalElt.toExternal pool current)
                 InternalElt.free pool current
 
             if next = first then cont <- false else current <- next
@@ -533,7 +535,7 @@ module internal PriorityQueue =
                     if next = first then cont <- false else current <- next
 
                     if (InternalElt.atTime pool elt) <= now then
-                        handleFired (InternalElt.toExternal elt)
+                        handleFired (InternalElt.toExternal pool elt)
                         internalRemove t elt
                         InternalElt.free pool elt
                         // We recompute [first] because [internal_remove] may have changed it.

@@ -1,11 +1,11 @@
 namespace WoofWare.TimingWheel
 
-type internal InternalElt = ExternalElt
+type internal InternalElt = EltPointer
 
 [<Struct>]
 type internal Header =
     | Null
-    | Used
+    | Used of alarm : ExternalElt
     | Free of nextFreeHeader : int
 
 type internal Pool<'a> =
@@ -49,7 +49,7 @@ module internal Pool =
             false
         else
             match pool.Headers.[ptr] with
-            | Header.Used -> true
+            | Header.Used _ -> true
             | _ -> false
 
     let private growCapacity (capacity : int option) (oldCapacity : int) : int =
@@ -113,12 +113,12 @@ module internal Pool =
             match p.Headers.[firstFree] with
             | Null -> ValueNone
             | Free nextFreeHeader -> ValueSome nextFreeHeader
-            | Used -> failwith "invariant violated: first free header was in fact used"
+            | Used _ -> failwith "invariant violated: first free header was in fact used"
 
         p.FirstFreeHeader <- nextFreeHeader
         p.Length <- p.Length + 1
 
-        p.Headers.[firstFree] <- Header.Used
+        p.Headers.[firstFree] <- Header.Used (ExternalElt firstFree)
 
         firstFree
 
@@ -159,13 +159,29 @@ module internal InternalElt =
         | ValueNone -> false
         | ValueSome t -> Pool.isValid p t
 
-    let externalIsValid (p : Pool<'a>) (e : ExternalElt) : bool = isValid p e
+    let externalIsValid (p : Pool<'a>) (e : ExternalElt) : bool =
+        if
+            System.Object.ReferenceEquals (e, (null : obj))
+            || e.Index < 0
+            || e.Index >= p.Capacity
+        then
+            false
+        else
+            match p.Headers.[e.Index] with
+            | Header.Used current -> obj.ReferenceEquals (current, e)
+            | _ -> false
 
-    let toExternal (i : InternalElt) : ExternalElt = i
+    let toExternal (p : Pool<'a>) (i : InternalElt) : ExternalElt =
+        match i with
+        | ValueNone -> failwith "null alarm"
+        | ValueSome index ->
+            match p.Headers.[index] with
+            | Header.Used alarm -> alarm
+            | _ -> failwith "alarm has been freed"
 
     let ofExternalThrowing (p : Pool<'a>) (e : ExternalElt) : InternalElt =
-        if isValid p e then
-            e
+        if externalIsValid p e then
+            ValueSome e.Index
         else
             failwith "TimingWheel got invalid alarm"
 
