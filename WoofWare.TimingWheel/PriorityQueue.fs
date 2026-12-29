@@ -67,7 +67,7 @@ module internal PriorityQueue =
     let computeDiffMaxMinAllowedKey (levelBits : NumKeyBits) (bitsPerSlot : NumKeyBits) =
         let bits = levelBits + bitsPerSlot in
 
-        if bits = NumKeyBits.MaxValue then
+        if bits = NumKeyBits.maxValue then
             Span.maxValue
         else
             Span.pred (Key.numKeys bits)
@@ -277,21 +277,22 @@ module internal PriorityQueue =
     let internal raiseAddEltKeyOutOfLevelBounds (key : Key) (level : Level) =
         failwith $"PriorityQueue.addElt key {key} out of level bounds: {level}"
 
-    let addElt (t : PriorityQueue<ExternalEltValue<'a>>) elt =
+    let addElt (t : PriorityQueue<ExternalEltValue<'a>>) levelCount elt =
         let pool = t.Pool
         let key = InternalElt.key pool elt
 
         if not (key >= minAllowedKey t && key <= maxAllowedKey t) then
             raiseAddEltKeyOutOfBounds key t
 
-        // Find the lowest level that will hold [elt].
-        let levelIndex =
-            let mutable levelIndex = 0
+        // Adjacent levels can overlap while the lower level advances one slot at a time.
+        // Keep each key with its existing peers until the higher level releases that slot.
+        // During migration only levels below the source have their new bounds.
+        let mutable levelIndex = 0
 
-            while key > t.Levels.[levelIndex].MaxAllowedKey do
-                levelIndex <- levelIndex + 1
-
-            levelIndex
+        while levelIndex + 1 < levelCount
+              && t.Levels.[levelIndex].MaxAllowedKey < Key.maxValue
+              && t.Levels.[levelIndex + 1].MinAllowedKey <= key do
+            levelIndex <- levelIndex + 1
 
         let level = t.Levels.[levelIndex]
 
@@ -317,7 +318,7 @@ module internal PriorityQueue =
             t.MinElt <- elt
             t.EltKeyLowerBound <- key
 
-        addElt t elt
+        addElt t (numLevels t) elt
         t.Length <- t.Length + 1
 
     let internal raiseGotInvalidKey (t : PriorityQueue<'a>) (key : Key) : unit =
@@ -338,6 +339,14 @@ module internal PriorityQueue =
         internalAddElt t elt
         elt
 
+    // The current slot may already be detached. Record handler errors so the
+    // traversal can finish and restore the queue before the caller raises them.
+    let private deliver (handler : ExternalElt -> unit) (alarm : ExternalElt) (failures : byref<exn list>) =
+        try
+            handler alarm
+        with ex ->
+            failures <- ex :: failures
+
     /// [remove_or_re_add_elts] visits each element in the circular doubly-linked list
     ///  [first]. If the element's key is [>= t_min_allowed_key], then it adds the element
     ///  back at a lower level. If not, then it calls [handle_removed] and [free]s the
@@ -348,6 +357,7 @@ module internal PriorityQueue =
         (first : InternalElt)
         (tMinAllowedKey : Key)
         (handleRemoved : ExternalElt -> unit)
+        (failures : byref<exn list>)
         : unit
         =
         let pool = t.Pool
@@ -361,10 +371,10 @@ module internal PriorityQueue =
             level.Length <- level.Length - 1
 
             if (InternalElt.key pool current) >= tMinAllowedKey then
-                addElt t current
+                addElt t level.Index current
             else
                 t.Length <- t.Length - 1
-                handleRemoved (InternalElt.toExternal pool current)
+                deliver handleRemoved (InternalElt.toExternal pool current) &failures
                 InternalElt.free pool current
 
             if next = first then cont <- false else current <- next
@@ -380,6 +390,7 @@ module internal PriorityQueue =
         (prevLevelMaxAllowedKey : Key)
         (tMinAllowedKey : Key)
         (handleRemoved : ExternalElt -> unit)
+        (failures : byref<exn list>)
         : unit
         =
         let desiredMinAllowedKey = Level.computeMinAllowedKey level prevLevelMaxAllowedKey
@@ -403,7 +414,7 @@ module internal PriorityQueue =
 
                 if not (InternalElt.isNull first) then
                     slots.[slot] <- InternalElt.null'
-                    removeOrReAddElts t level first tMinAllowedKey handleRemoved
+                    removeOrReAddElts t level first tMinAllowedKey handleRemoved &failures
 
                 slot <- Level.nextSlot level slot
                 levelMinAllowedKey <- Key.addClampToMax levelMinAllowedKey keysPerSlot
@@ -415,7 +426,7 @@ module internal PriorityQueue =
         | MaxAllowedKeyDidNotChange
         | MaxAllowedKeyMaybeChanged
 
-    let increaseMinAllowedKey t key handleRemoved : IncreaseMinAllowedKeyResult =
+    let increaseMinAllowedKey t key handleRemoved (failures : byref<exn list>) : IncreaseMinAllowedKeyResult =
         if key <= (minAllowedKey t) then
             IncreaseMinAllowedKeyResult.MaxAllowedKeyDidNotChange
         else
@@ -431,7 +442,7 @@ module internal PriorityQueue =
             while levelIndex < numLevels do
                 let level = levels.[levelIndex]
                 let minAllowedKeyBefore = level.MinAllowedKey
-                increaseLevelMinAllowedKey t level prevLevelMaxAllowedKey key handleRemoved
+                increaseLevelMinAllowedKey t level prevLevelMaxAllowedKey key handleRemoved &failures
 
                 if level.MinAllowedKey = minAllowedKeyBefore then
                     // This level did not shift.  Don't shift any higher levels.
@@ -535,6 +546,7 @@ module internal PriorityQueue =
         (handleFired : ExternalElt -> unit)
         (key : Key)
         (now : TimeNs)
+        (failures : byref<exn list>)
         : unit
         =
         ensureNotIterating t
@@ -556,7 +568,7 @@ module internal PriorityQueue =
                     if next = first then cont <- false else current <- next
 
                     if (InternalElt.atTime pool elt) <= now then
-                        handleFired (InternalElt.toExternal pool elt)
+                        deliver handleFired (InternalElt.toExternal pool elt) &failures
                         internalRemove t elt
                         InternalElt.free pool elt
                         // We recompute [first] because [internal_remove] may have changed it.
