@@ -417,7 +417,7 @@ alarms:
         TimingWheel.isEmpty w |> shouldEqual true
 
     [<Test>]
-    let ``visitors can query an uncached minimum without publishing it to other readers`` () =
+    let ``visitors share a consistent minimum from the start of iteration`` () =
         let w = createUnit None (Some [ 1 ]) None (Some TimeNs.Span.nanosecond)
         TimingWheel.addAtIntervalNum w 1L () |> ignore
 
@@ -426,8 +426,9 @@ alarms:
         TimingWheel.iter
             w
             (fun _ ->
+                PriorityQueue.hasCachedMinimum w.PriorityQueue |> shouldEqual true
                 TimingWheel.minAlarmIntervalNum w |> shouldEqual (ValueSome 1L)
-                PriorityQueue.hasCachedMinimum w.PriorityQueue |> shouldEqual false
+                TimingWheel.invariant ignore w
             )
 
         TimingWheel.minAlarmIntervalNum w |> shouldEqual (ValueSome 1L)

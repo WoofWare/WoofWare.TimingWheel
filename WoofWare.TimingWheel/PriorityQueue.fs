@@ -36,20 +36,9 @@ module internal PriorityQueue =
     let maxAllowedKey (t : PriorityQueue<'a>) : Key =
         t.Levels.[numLevels t - 1].MaxAllowedKey
 
-    let private isIterating (t : PriorityQueue<'a>) =
-        System.Threading.Volatile.Read (&t.IterationDepth) <> 0
-
     let ensureNotIterating (t : PriorityQueue<'a>) =
-        if isIterating t then
+        if System.Threading.Volatile.Read (&t.IterationDepth) <> 0 then
             invalidOp "Cannot mutate the timing wheel during iteration"
-
-    let duringIteration (t : PriorityQueue<'a>) visit =
-        System.Threading.Interlocked.Increment (&t.IterationDepth) |> ignore
-
-        try
-            visit ()
-        finally
-            System.Threading.Interlocked.Decrement (&t.IterationDepth) |> ignore
 
     let internal internalIter (t : PriorityQueue<ExternalEltValue<'a>>) (f : InternalElt -> unit) : unit =
         if t.Length = 0 then
@@ -266,12 +255,21 @@ module internal PriorityQueue =
             // Finished looking in [level].  Move up to the next level.
             levelIndex <- levelIndex + 1
 
-        // A concurrent visitor could observe only one of these two cache updates.
-        if not (isIterating t) then
-            t.MinElt <- minEltAlreadyFound
-            t.EltKeyLowerBound <- minKeyAlreadyFound
+        t.MinElt <- minEltAlreadyFound
+        t.EltKeyLowerBound <- minKeyAlreadyFound
+        t.MinElt
 
-        minEltAlreadyFound
+    let duringIteration (t : PriorityQueue<ExternalEltValue<'a>>) visit =
+        // Publish both minimum fields before visitors start. Overlapping readers
+        // then reuse the same minimum without rescanning a slot for every alarm.
+        // Never hold the lock while running user code.
+        lock t (fun () -> minElt' t |> ignore)
+        System.Threading.Interlocked.Increment (&t.IterationDepth) |> ignore
+
+        try
+            visit ()
+        finally
+            System.Threading.Interlocked.Decrement (&t.IterationDepth) |> ignore
 
     let internal raiseAddEltKeyOutOfBounds (key : Key) (t : PriorityQueue<'a>) : unit =
         failwith $"PriorityQueue.addElt key {key} out of bounds ({minAllowedKey t} .. {maxAllowedKey t})"
