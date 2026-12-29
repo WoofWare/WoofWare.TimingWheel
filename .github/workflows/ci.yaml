@@ -124,6 +124,7 @@ jobs:
     needs: [nuget-pack]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - name: Download NuGet artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -131,7 +132,13 @@ jobs:
           path: packed
       - name: Check NuGet contents
         # Verify that there is exactly one nupkg in the artifact that would be NuGet published
-        run: if [[ $(find packed -maxdepth 1 -name 'WoofWare.TimingWheel.*.nupkg' -printf c | wc -c) -ne "1" ]]; then exit 1; fi
+        shell: bash
+        run: |
+          packages=(packed/WoofWare.TimingWheel.*.nupkg)
+          [[ ${#packages[@]} == 1 && -f ${packages[0]} ]]
+          for notice in LICENCE*.md; do
+            unzip -p "${packages[0]}" "$notice" | cmp - "$notice"
+          done
 
   github-release-dry-run:
     runs-on: ubuntu-latest
