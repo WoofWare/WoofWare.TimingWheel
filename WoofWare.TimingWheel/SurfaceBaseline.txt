@@ -15,6 +15,7 @@ WoofWare.TimingWheel.AlarmPrecisionModule.mul [static method]: int -> int -> int
 WoofWare.TimingWheel.AlarmPrecisionModule.ofSpanFloorPow2Ns [static method]: System.Int64 -> int
 WoofWare.TimingWheel.AlarmPrecisionModule.oneNanosecond [static property]: [read-only] int
 WoofWare.TimingWheel.AlarmPrecisionModule.toSpan [static method]: int -> System.Int64
+WoofWare.TimingWheel.ExternalElt inherit obj
 WoofWare.TimingWheel.ExternalEltValue`1 inherit obj, implements 'a WoofWare.TimingWheel.ExternalEltValue System.IEquatable, System.Collections.IStructuralEquatable, 'a WoofWare.TimingWheel.ExternalEltValue System.IComparable, System.IComparable, System.Collections.IStructuralComparable
 WoofWare.TimingWheel.ExternalEltValue`1..ctor [constructor]: (System.Int64, System.Int64, 'a, int, int Microsoft.FSharp.Core.FSharpValueOption, int Microsoft.FSharp.Core.FSharpValueOption)
 WoofWare.TimingWheel.ExternalEltValue`1.AtTime [property]: System.Int64
@@ -150,31 +151,31 @@ WoofWare.TimingWheel.TimeNsModule.toInt64NsSinceEpoch [static method]: System.In
 WoofWare.TimingWheel.TimeNsModule.toSpanSinceEpoch [static method]: System.Int64 -> System.Int64
 WoofWare.TimingWheel.TimingWheel inherit obj
 WoofWare.TimingWheel.TimingWheel+AlarmModule inherit obj
-WoofWare.TimingWheel.TimingWheel+AlarmModule.atTime [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> int Microsoft.FSharp.Core.FSharpValueOption -> System.Int64
-WoofWare.TimingWheel.TimingWheel+AlarmModule.get_null' [static method]: unit -> int Microsoft.FSharp.Core.FSharpValueOption
-WoofWare.TimingWheel.TimingWheel+AlarmModule.intervalNum [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> int Microsoft.FSharp.Core.FSharpValueOption -> System.Int64
-WoofWare.TimingWheel.TimingWheel+AlarmModule.null' [static property]: [read-only] int Microsoft.FSharp.Core.FSharpValueOption
-WoofWare.TimingWheel.TimingWheel+AlarmModule.value [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> int Microsoft.FSharp.Core.FSharpValueOption -> 'a
-WoofWare.TimingWheel.TimingWheel.add [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> System.Int64 -> 'a -> int Microsoft.FSharp.Core.FSharpValueOption
-WoofWare.TimingWheel.TimingWheel.addAtIntervalNum [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> System.Int64 -> 'a -> int Microsoft.FSharp.Core.FSharpValueOption
-WoofWare.TimingWheel.TimingWheel.advanceClock [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> System.Int64 -> (int Microsoft.FSharp.Core.FSharpValueOption -> unit) -> unit
-WoofWare.TimingWheel.TimingWheel.advanceClockStopAtNextAlarm [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> System.Int64 -> (int Microsoft.FSharp.Core.FSharpValueOption -> unit) -> unit
+WoofWare.TimingWheel.TimingWheel+AlarmModule.atTime [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> WoofWare.TimingWheel.ExternalElt -> System.Int64
+WoofWare.TimingWheel.TimingWheel+AlarmModule.get_null' [static method]: unit -> WoofWare.TimingWheel.ExternalElt
+WoofWare.TimingWheel.TimingWheel+AlarmModule.intervalNum [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> WoofWare.TimingWheel.ExternalElt -> System.Int64
+WoofWare.TimingWheel.TimingWheel+AlarmModule.null' [static property]: [read-only] WoofWare.TimingWheel.ExternalElt
+WoofWare.TimingWheel.TimingWheel+AlarmModule.value [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> WoofWare.TimingWheel.ExternalElt -> 'a
+WoofWare.TimingWheel.TimingWheel.add [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> System.Int64 -> 'a -> WoofWare.TimingWheel.ExternalElt
+WoofWare.TimingWheel.TimingWheel.addAtIntervalNum [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> System.Int64 -> 'a -> WoofWare.TimingWheel.ExternalElt
+WoofWare.TimingWheel.TimingWheel.advanceClock [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> System.Int64 -> (WoofWare.TimingWheel.ExternalElt -> unit) -> unit
+WoofWare.TimingWheel.TimingWheel.advanceClockStopAtNextAlarm [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> System.Int64 -> (WoofWare.TimingWheel.ExternalElt -> unit) -> unit
 WoofWare.TimingWheel.TimingWheel.alarmPrecision [static method]: 'a WoofWare.TimingWheel.TimingWheel -> System.Int64
 WoofWare.TimingWheel.TimingWheel.clear [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> unit
 WoofWare.TimingWheel.TimingWheel.create [static method]: WoofWare.TimingWheel.TimingWheelConfig -> System.Int64 -> 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel
-WoofWare.TimingWheel.TimingWheel.firePastAlarms [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> (int Microsoft.FSharp.Core.FSharpValueOption -> unit) -> unit
+WoofWare.TimingWheel.TimingWheel.firePastAlarms [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> (WoofWare.TimingWheel.ExternalElt -> unit) -> unit
 WoofWare.TimingWheel.TimingWheel.intervalNum [static method]: 'a WoofWare.TimingWheel.TimingWheel -> System.Int64 -> System.Int64
 WoofWare.TimingWheel.TimingWheel.intervalNumStart [static method]: 'a WoofWare.TimingWheel.TimingWheel -> System.Int64 -> System.Int64
 WoofWare.TimingWheel.TimingWheel.intervalStart [static method]: 'a WoofWare.TimingWheel.TimingWheel -> System.Int64 -> System.Int64
 WoofWare.TimingWheel.TimingWheel.invariant [static method]: ('a -> unit) -> 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> unit
 WoofWare.TimingWheel.TimingWheel.isEmpty [static method]: 'a WoofWare.TimingWheel.TimingWheel -> bool
-WoofWare.TimingWheel.TimingWheel.iter [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> (int Microsoft.FSharp.Core.FSharpValueOption -> unit) -> unit
+WoofWare.TimingWheel.TimingWheel.iter [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> (WoofWare.TimingWheel.ExternalElt -> unit) -> unit
 WoofWare.TimingWheel.TimingWheel.length [static method]: 'a WoofWare.TimingWheel.TimingWheel -> int
 WoofWare.TimingWheel.TimingWheel.maxAlarmTimeInMinInterval [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> System.Int64 Microsoft.FSharp.Core.FSharpValueOption
 WoofWare.TimingWheel.TimingWheel.maxAlarmTimeInMinIntervalThrowing [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> System.Int64
 WoofWare.TimingWheel.TimingWheel.maxAllowedAlarmIntervalNum [static method]: 'a WoofWare.TimingWheel.TimingWheel -> System.Int64
 WoofWare.TimingWheel.TimingWheel.maxAllowedAlarmTime [static method]: 'a WoofWare.TimingWheel.TimingWheel -> System.Int64
-WoofWare.TimingWheel.TimingWheel.mem [static method]: 'a WoofWare.TimingWheel.TimingWheel -> int Microsoft.FSharp.Core.FSharpValueOption -> bool
+WoofWare.TimingWheel.TimingWheel.mem [static method]: 'a WoofWare.TimingWheel.TimingWheel -> WoofWare.TimingWheel.ExternalElt -> bool
 WoofWare.TimingWheel.TimingWheel.minAlarmIntervalNum [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> System.Int64 Microsoft.FSharp.Core.FSharpValueOption
 WoofWare.TimingWheel.TimingWheel.minAlarmIntervalNumThrowing [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> System.Int64
 WoofWare.TimingWheel.TimingWheel.minAlarmTimeInMinInterval [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> System.Int64 Microsoft.FSharp.Core.FSharpValueOption
@@ -184,9 +185,9 @@ WoofWare.TimingWheel.TimingWheel.nextAlarmFiresAt [static method]: 'a WoofWare.T
 WoofWare.TimingWheel.TimingWheel.nextAlarmFiresAtThrowing [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> System.Int64
 WoofWare.TimingWheel.TimingWheel.now [static method]: 'a WoofWare.TimingWheel.TimingWheel -> System.Int64
 WoofWare.TimingWheel.TimingWheel.nowIntervalNum [static method]: 'a WoofWare.TimingWheel.TimingWheel -> System.Int64
-WoofWare.TimingWheel.TimingWheel.remove [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> int Microsoft.FSharp.Core.FSharpValueOption -> unit
-WoofWare.TimingWheel.TimingWheel.reschedule [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> int Microsoft.FSharp.Core.FSharpValueOption -> System.Int64 -> unit
-WoofWare.TimingWheel.TimingWheel.rescheduleAtIntervalNum [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> int Microsoft.FSharp.Core.FSharpValueOption -> System.Int64 -> unit
+WoofWare.TimingWheel.TimingWheel.remove [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> WoofWare.TimingWheel.ExternalElt -> unit
+WoofWare.TimingWheel.TimingWheel.reschedule [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> WoofWare.TimingWheel.ExternalElt -> System.Int64 -> unit
+WoofWare.TimingWheel.TimingWheel.rescheduleAtIntervalNum [static method]: 'a WoofWare.TimingWheel.ExternalEltValue WoofWare.TimingWheel.TimingWheel -> WoofWare.TimingWheel.ExternalElt -> System.Int64 -> unit
 WoofWare.TimingWheel.TimingWheel.start [static method]: 'a WoofWare.TimingWheel.TimingWheel -> System.Int64
 WoofWare.TimingWheel.TimingWheel`1 inherit obj
 WoofWare.TimingWheel.TimingWheelConfig inherit obj, implements WoofWare.TimingWheel.TimingWheelConfig System.IEquatable, System.Collections.IStructuralEquatable, WoofWare.TimingWheel.TimingWheelConfig System.IComparable, System.IComparable, System.Collections.IStructuralComparable
