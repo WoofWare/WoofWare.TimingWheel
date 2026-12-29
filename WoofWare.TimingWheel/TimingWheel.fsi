@@ -14,6 +14,8 @@ type TimingWheel<'a> =
 
 [<RequireQualifiedAccess>]
 module TimingWheel =
+    /// A handle belongs to one wheel and remains valid across rescheduling.
+    /// Removing, firing or clearing the alarm permanently invalidates its handle.
     type Alarm = Elt
 
     [<RequireQualifiedAccess>]
