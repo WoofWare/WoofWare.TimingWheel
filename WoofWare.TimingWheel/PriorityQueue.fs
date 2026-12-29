@@ -14,7 +14,7 @@ type internal Elt = ExternalElt
 
 [<RequireQualifiedAccess>]
 module internal Elt =
-    let null' = ExternalElt.None
+    let null' = ExternalElt -1
 
     let at (p : PriorityQueue<ExternalEltValue<'a>>) (t : ExternalElt) : TimeNs =
         InternalElt.atTime p.Pool (InternalElt.ofExternalThrowing p.Pool t)
@@ -55,7 +55,8 @@ module internal PriorityQueue =
                         InternalElt.iter pool elt f
 
 
-    let iter (t : PriorityQueue<ExternalEltValue<'a>>) (f : Elt -> unit) : unit = internalIter t f
+    let iter (t : PriorityQueue<ExternalEltValue<'a>>) (f : Elt -> unit) : unit =
+        internalIter t (fun elt -> f (InternalElt.toExternal t.Pool elt))
 
     let computeDiffMaxMinAllowedKey (levelBits : NumKeyBits) (bitsPerSlot : NumKeyBits) =
         let bits = levelBits + bitsPerSlot in
@@ -344,7 +345,7 @@ module internal PriorityQueue =
                 addElt t current
             else
                 t.Length <- t.Length - 1
-                handleRemoved (InternalElt.toExternal current)
+                handleRemoved (InternalElt.toExternal pool current)
                 InternalElt.free pool current
 
             if next = first then cont <- false else current <- next
@@ -533,7 +534,7 @@ module internal PriorityQueue =
                     if next = first then cont <- false else current <- next
 
                     if (InternalElt.atTime pool elt) <= now then
-                        handleFired (InternalElt.toExternal elt)
+                        handleFired (InternalElt.toExternal pool elt)
                         internalRemove t elt
                         InternalElt.free pool elt
                         // We recompute [first] because [internal_remove] may have changed it.

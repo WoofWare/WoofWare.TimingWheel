@@ -145,19 +145,24 @@ module TimeNs =
         if interval <= Span.zero then
             failwith $"%s{name} got nonpositive interval"
 
-        let baseToAfter = diff after base_
-
-        if baseToAfter < Span.zero then
-            // after < base, so choose k = 0
+        if after < base_ then
             base_
         else
-            let next = add base_ (Span.scaleInt64 interval (Span.div baseToAfter interval))
+            // The nonnegative distance can require all 64 bits. Unsigned subtraction
+            // modulo 2^64 gives the exact distance even across the epoch.
+            let distance =
+                uint64 (toInt64NsSinceEpoch after) - uint64 (toInt64NsSinceEpoch base_)
 
-            if next > after || (canEqualAfter && next = after) then
-                next
+            let remainder =
+                distance % uint64 (Span.toInt64Ns interval) |> int64 |> Span.ofInt64Ns
+
+            if canEqualAfter && remainder = Span.zero then
+                after
             else
-                add next interval
+                Checked.(+) after (ofSpanSinceEpoch (interval - remainder))
 
+    /// Find the first nonnegative multiple of the interval from the base that lies
+    /// after the threshold. Raises OverflowException if the result is unrepresentable.
     /// Default `canEqualAfter` is `false`.
     let nextMultiple (canEqualAfter : bool option) (base_ : TimeNs) (after : TimeNs) (interval : Span) : TimeNs =
         let canEqualAfter = defaultArg canEqualAfter false
