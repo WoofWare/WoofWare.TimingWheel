@@ -235,9 +235,10 @@ module internal InternalElt =
 
         inv (value pool i)
         let n = next pool i
-        assert (isNull n || i = prev pool n)
         let p = prev pool i
-        assert (isNull p || i = next pool p)
+
+        if not (isValid pool n && isValid pool p && i = prev pool n && i = next pool p) then
+            failwith "inconsistent links in alarm list"
 
     /// Creates an element whose prev and next are both null.
     let create
@@ -293,12 +294,6 @@ module internal InternalElt =
             let next = next pool current
             f current
             if next = head then cont <- false else current <- next
-
-    /// Walk the circular doubly-linked list to obtain its length.
-    let length (pool : Pool<ExternalEltValue<'a>>) (head : InternalElt) : int =
-        let mutable result = 0
-        iter pool head (fun _ -> result <- result + 1)
-        result
 
     /// Finds the max `AtTime` in the circular doubly-linked list of which `head` is a member among elements whose
     /// `Key` is `withKey`.

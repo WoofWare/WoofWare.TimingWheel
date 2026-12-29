@@ -307,4 +307,5 @@ module TimingWheel =
 
     val internal maxTime : TimeNs
     val internal maxIntervalNum<'a> : TimingWheel<'a> -> IntervalNum
+    val internal pool<'a> : TimingWheel<'a> -> Pool<'a>
     val internal intervalNumInternal : TimeNs -> AlarmPrecision -> IntervalNum

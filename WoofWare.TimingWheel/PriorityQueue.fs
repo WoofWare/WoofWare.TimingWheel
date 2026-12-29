@@ -68,6 +68,9 @@ module internal PriorityQueue =
     let invariant (inv : 'a -> unit) (t : PriorityQueue<ExternalEltValue<'a>>) : unit =
         let pool = t.Pool
 
+        let visited = System.Collections.Generic.HashSet<InternalElt> ()
+        let owners = System.Collections.Generic.Dictionary<Key, int> ()
+
         let levelInvariant (level : Level) : unit =
             if level.Index < 0 then
                 failwith "expected nonnegative level"
@@ -94,19 +97,6 @@ module internal PriorityQueue =
                 failwith "unexpected DiffMinMaxAllowedKey"
 
             do
-                let expectedLength =
-                    (0, level.Slots)
-                    ||> Array.fold (fun n elt ->
-                        if InternalElt.isNull elt then
-                            n
-                        else
-                            n + InternalElt.length pool elt
-                    )
-
-                if level.Length <> expectedLength then
-                    failwith "unexpected length"
-
-            do
                 if level.MinAllowedKey < Key.zero then
                     failwith "expected nonnegative MinAllowedKey"
 
@@ -120,26 +110,39 @@ module internal PriorityQueue =
             then
                 failwith "unexpected MaxAllowedKey"
 
-            do
-                for elt in level.Slots do
-                    if not (InternalElt.isNull elt) then
-                        InternalElt.invariant pool inv elt
+            let before = visited.Count
 
-                        InternalElt.iter
-                            pool
-                            elt
-                            (fun elt ->
-                                if InternalElt.key pool elt < level.MinAllowedKey then
-                                    failwith "got key less than min"
+            for slot = 0 to level.Slots.Length - 1 do
+                let head = level.Slots.[slot]
 
-                                if InternalElt.key pool elt > level.MaxAllowedKey then
-                                    failwith "got key bigger than max"
+                if not (InternalElt.isNull head) then
+                    InternalElt.iter
+                        pool
+                        head
+                        (fun elt ->
+                            if not (visited.Add elt) then
+                                failwith "alarm reached more than once"
 
-                                if InternalElt.levelIndex pool elt <> level.Index then
-                                    failwith "unexpected level index"
+                            InternalElt.invariant pool inv elt
+                            let key = InternalElt.key pool elt
 
-                                inv (InternalElt.value pool elt)
-                            )
+                            if
+                                key < level.MinAllowedKey
+                                || key > level.MaxAllowedKey
+                                || key < t.EltKeyLowerBound
+                            then
+                                failwith "key outside level or below minimum bound"
+
+                            if InternalElt.levelIndex pool elt <> level.Index || Level.slot level key <> slot then
+                                failwith "alarm in unexpected level or slot"
+
+                            match owners.TryGetValue key with
+                            | true, index when index <> level.Index -> failwith "interval split across levels"
+                            | _ -> owners.[key] <- level.Index
+                        )
+
+            if level.Length <> visited.Count - before then
+                failwith "incorrect level length"
 
         if minAllowedKey t < Key.zero then
             failwith "expected nonnegative key"
@@ -164,10 +167,6 @@ module internal PriorityQueue =
             if t.EltKeyLowerBound > maxAllowedKey t then
                 failwith "expected EltKeyLowerBound at most MaxAllowedKey"
 
-            if not (InternalElt.isNull t.MinElt) then
-                if t.EltKeyLowerBound <> InternalElt.key t.Pool t.MinElt then
-                    failwith "expected min elt to attain key lower bound"
-
         if numLevels t <= 0 then
             failwith "expected at least one level"
 
@@ -187,6 +186,16 @@ module internal PriorityQueue =
                 if level.MinAllowedKey <> Level.computeMinAllowedKey level prevLevel.MaxAllowedKey then
                     failwith "TODO: describe failure mode"
         )
+
+        if visited.Count <> t.Length || visited.Count <> pool.Length then
+            failwith "reachable alarm count disagrees with queue or pool length"
+
+        if not (InternalElt.isNull t.MinElt) && not (visited.Contains t.MinElt) then
+            failwith "cached minimum is unreachable"
+
+        for index = 0 to pool.Capacity - 1 do
+            if Pool.isValid pool index <> visited.Contains (ValueSome index) then
+                failwith "pool occupancy disagrees with reachable alarms"
 
     let minElt' (t : PriorityQueue<ExternalEltValue<'a>>) : InternalElt =
         if isEmpty t then
