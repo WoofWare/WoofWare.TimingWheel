@@ -11,6 +11,60 @@ open WoofWare.TimingWheel.Test.TestTimingWheelHelpers
 module TestTimingWheelBasicOperations =
 
     [<Test>]
+    let ``clock advancement and explicit delivery at a tick boundary`` () =
+        let ns = TimeNs.ofInt64NsSinceEpoch
+        let w = create<int> None (Some [ 2 ]) None (Some (TimeNs.Span.ofInt64Ns 8L))
+        let seen = ResizeArray<int> ()
+
+        let deliver alarm =
+            seen.Add (TimingWheel.Alarm.value w alarm)
+
+        TimingWheel.add w (ns 6L) 6 |> ignore
+        let boundary = TimingWheel.add w (ns 8L) 8
+        TimingWheel.advanceClock w (ns 8L) deliver
+        Seq.toList seen |> shouldEqual [ 6 ]
+        TimingWheel.advanceClockStopAtNextAlarm w (ns 16L) deliver
+        TimingWheel.now w |> shouldEqual (ns 8L)
+        Seq.toList seen |> shouldEqual [ 6 ]
+        TimingWheel.mem w boundary |> shouldEqual true
+        TimingWheel.firePastAlarms w deliver
+        Seq.toList seen |> shouldEqual [ 6 ; 8 ]
+        TimingWheel.advanceClock w (ns 11L) deliver
+        TimingWheel.add w (ns 9L) 9 |> ignore
+        TimingWheel.firePastAlarms w deliver
+        Seq.toList seen |> shouldEqual [ 6 ; 8 ; 9 ]
+
+    [<TestCase(true)>]
+    [<TestCase(false)>]
+    let ``rescheduling within one interval moves the alarm to the back of the delivery order`` firePast =
+        let ns = TimeNs.ofInt64NsSinceEpoch
+        let w = create<string> None (Some [ 2 ]) None (Some (TimeNs.Span.ofInt64Ns 8L))
+        let a = TimingWheel.add w (ns 5L) "A"
+        TimingWheel.add w (ns 6L) "B" |> ignore
+        TimingWheel.add w (ns 1L) "C" |> ignore
+        TimingWheel.reschedule w a (ns 2L)
+        let seen = ResizeArray<string> ()
+
+        let deliver alarm =
+            seen.Add (TimingWheel.Alarm.value w alarm)
+
+        if firePast then
+            TimingWheel.advanceClock w (ns 6L) deliver
+            seen.Count |> shouldEqual 0
+            TimingWheel.firePastAlarms w deliver
+        else
+            TimingWheel.advanceClock w (ns 8L) deliver
+
+        Seq.toList seen |> shouldEqual [ "B" ; "C" ; "A" ]
+
+    [<Test>]
+    let ``initial scheduling limit with default levels and nanosecond precision`` () =
+        let w = createUnit None None None (Some TimeNs.Span.nanosecond)
+
+        TimingWheel.maxAllowedAlarmTime w
+        |> shouldEqual (TimeNs.ofInt64NsSinceEpoch 6_917_529_027_641_081_855L)
+
+    [<Test>]
     let ``isEmpty, intervalNum, length, mem`` () =
         let t = createUnit None (Some [ 1 ]) None None
         TimingWheel.isEmpty t |> shouldEqual true
