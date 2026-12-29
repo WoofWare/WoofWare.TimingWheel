@@ -29,14 +29,18 @@ module internal Elt =
 [<RequireQualifiedAccess>]
 module internal PriorityQueue =
     let isEmpty (t : PriorityQueue<'a>) : bool = t.Length = 0
+    let hasCachedMinimum (t : PriorityQueue<'a>) = not (InternalElt.isNull t.MinElt)
     let numLevels (t : PriorityQueue<'a>) : int = Array.length t.Levels
     let minAllowedKey (t : PriorityQueue<'a>) : Key = t.Levels.[0].MinAllowedKey
 
     let maxAllowedKey (t : PriorityQueue<'a>) : Key =
         t.Levels.[numLevels t - 1].MaxAllowedKey
 
+    let private isIterating (t : PriorityQueue<'a>) =
+        System.Threading.Volatile.Read (&t.IterationDepth) <> 0
+
     let ensureNotIterating (t : PriorityQueue<'a>) =
-        if System.Threading.Volatile.Read (&t.IterationDepth) <> 0 then
+        if isIterating t then
             invalidOp "Cannot mutate the timing wheel during iteration"
 
     let duringIteration (t : PriorityQueue<'a>) visit =
@@ -205,7 +209,7 @@ module internal PriorityQueue =
     let minElt' (t : PriorityQueue<ExternalEltValue<'a>>) : InternalElt =
         if isEmpty t then
             InternalElt.null'
-        elif not (InternalElt.isNull t.MinElt) then
+        elif hasCachedMinimum t then
             t.MinElt
         else
 
@@ -262,9 +266,12 @@ module internal PriorityQueue =
             // Finished looking in [level].  Move up to the next level.
             levelIndex <- levelIndex + 1
 
-        t.MinElt <- minEltAlreadyFound
-        t.EltKeyLowerBound <- minKeyAlreadyFound
-        t.MinElt
+        // A concurrent visitor could observe only one of these two cache updates.
+        if not (isIterating t) then
+            t.MinElt <- minEltAlreadyFound
+            t.EltKeyLowerBound <- minKeyAlreadyFound
+
+        minEltAlreadyFound
 
     let internal raiseAddEltKeyOutOfBounds (key : Key) (t : PriorityQueue<'a>) : unit =
         failwith $"PriorityQueue.addElt key {key} out of bounds ({minAllowedKey t} .. {maxAllowedKey t})"
