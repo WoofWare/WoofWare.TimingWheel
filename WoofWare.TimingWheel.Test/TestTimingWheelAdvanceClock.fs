@@ -728,3 +728,24 @@ alarms:
         TimingWheel.firePastAlarms w deliver
         TimingWheel.isEmpty w |> shouldEqual true
         TimingWheel.invariant ignore w
+
+    [<Test>]
+    let ``checking for due alarms does not allocate a failure collector per tick`` () =
+        let w = createUnit None (Some [ 2 ]) None (Some (TimeNs.Span.ofInt64Ns 65536L))
+        TimingWheel.addAtIntervalNum w 1L () |> ignore
+
+        let tick () =
+            let next = TimeNs.add (TimingWheel.now w) TimeNs.Span.nanosecond
+            TimingWheel.advanceClock w next ignore
+            TimingWheel.firePastAlarms w ignore
+
+        // Warm up both calls before measuring a batch within the first interval.
+        tick ()
+        let before = System.GC.GetAllocatedBytesForCurrentThread ()
+
+        for _ in 1..1024 do
+            tick ()
+
+        let allocated = System.GC.GetAllocatedBytesForCurrentThread () - before
+        allocated |> shouldEqual 0L
+        TimingWheel.length w |> shouldEqual 1
