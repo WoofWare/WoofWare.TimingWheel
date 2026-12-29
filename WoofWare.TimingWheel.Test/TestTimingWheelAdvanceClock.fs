@@ -666,3 +666,65 @@ alarms:
 
         firedValues |> shouldEqual [ 2 ; 1 ]
         TimingWheel.length t |> shouldEqual 0
+
+    [<TestCase(0)>]
+    [<TestCase(1)>]
+    [<TestCase(2)>]
+    let ``a throwing handler leaves future alarms reachable`` failing =
+        let ns = TimeNs.ofInt64NsSinceEpoch
+        let w = create<int> None (Some [ 1 ; 1 ]) None (Some TimeNs.Span.nanosecond)
+        let due = Array.init 3 (fun i -> TimingWheel.add w (ns 2L) i)
+        let future = TimingWheel.add w (ns 3L) 3
+        TimingWheel.minAlarmIntervalNumThrowing w |> shouldEqual 2L
+        let seen = ResizeArray<int> ()
+        let error = System.FormatException ()
+
+        let deliver alarm =
+            let value = TimingWheel.Alarm.value w alarm
+            seen.Add value
+
+            if value = failing then
+                raise error
+
+        let actual =
+            Assert.Throws<System.FormatException> (fun () -> TimingWheel.advanceClock w (ns 3L) deliver)
+
+        Assert.That (actual, Is.SameAs error)
+        TimingWheel.invariant ignore w
+
+        for alarm in due do
+            TimingWheel.mem w alarm |> shouldEqual false
+
+        TimingWheel.mem w future |> shouldEqual true
+        TimingWheel.minAlarmTimeInMinInterval w |> shouldEqual (ValueSome (ns 3L))
+        TimingWheel.advanceClock w (ns 4L) deliver
+        Seq.toList seen |> shouldEqual [ 0 ; 1 ; 2 ; 3 ]
+        TimingWheel.isEmpty w |> shouldEqual true
+
+    [<TestCase(true)>]
+    [<TestCase(false)>]
+    let ``multiple handler failures are reported in delivery order without retry`` firePast =
+        let w = create<int> None (Some [ 2 ]) None (Some (TimeNs.Span.ofInt64Ns 2L))
+
+        for i in 0..2 do
+            TimingWheel.add w TimeNs.epoch i |> ignore
+
+        let deliver alarm =
+            failwith (string (TimingWheel.Alarm.value w alarm))
+
+        let errors =
+            Assert.Throws<System.AggregateException> (fun () ->
+                if firePast then
+                    TimingWheel.firePastAlarms w deliver
+                else
+                    TimingWheel.advanceClock w (TimeNs.ofInt64NsSinceEpoch 2L) deliver
+            )
+
+        errors.InnerExceptions
+        |> Seq.map (fun e -> e.Message)
+        |> Seq.toList
+        |> shouldEqual [ "0" ; "1" ; "2" ]
+
+        TimingWheel.firePastAlarms w deliver
+        TimingWheel.isEmpty w |> shouldEqual true
+        TimingWheel.invariant ignore w

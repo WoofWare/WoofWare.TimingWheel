@@ -193,6 +193,25 @@ module TimingWheel =
                     failwith "alarm started in the past"
             )
 
+    // A handler runs while the queue is unlinking a slot. Defer propagation until
+    // every due alarm is removed and the clock and queue agree again.
+    let private collectFailures (handleFired : ExternalElt -> unit) =
+        let mutable failures = []
+
+        let deliver alarm =
+            try
+                handleFired alarm
+            with ex ->
+                failures <- ex :: failures
+
+        let finish () =
+            match failures with
+            | [] -> ()
+            | [ ex ] -> System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex).Throw ()
+            | errors -> raise (System.AggregateException (List.rev errors))
+
+        deliver, finish
+
     let advanceClock<'a>
         (t : TimingWheel<ExternalEltValue<'a>>)
         (toTime : TimeNs)
@@ -204,7 +223,9 @@ module TimingWheel =
             let key = intervalNumUnchecked t toTime
             t.NowIntervalNumStart <- intervalNumStartUnchecked t key
 
-            match PriorityQueue.increaseMinAllowedKey t.PriorityQueue key handleFired with
+            let deliver, finish = collectFailures handleFired
+
+            match PriorityQueue.increaseMinAllowedKey t.PriorityQueue key deliver with
             | PriorityQueue.IncreaseMinAllowedKeyResult.MaxAllowedKeyDidNotChange ->
 #if DEBUG
                 assert (t.MaxAllowedAlarmTime = computeMaxAllowedAlarmTime t)
@@ -212,6 +233,8 @@ module TimingWheel =
                 ()
             | PriorityQueue.IncreaseMinAllowedKeyResult.MaxAllowedKeyMaybeChanged ->
                 t.MaxAllowedAlarmTime <- computeMaxAllowedAlarmTime t
+
+            finish ()
 
     let advanceClockStopAtNextAlarm<'a>
         (t : TimingWheel<ExternalEltValue<'a>>)
@@ -361,4 +384,6 @@ module TimingWheel =
         minAlarmTimeInList t elt
 
     let firePastAlarms<'a> (t : TimingWheel<ExternalEltValue<'a>>) (handleFired : ExternalElt -> unit) : unit =
-        PriorityQueue.firePastAlarms t.PriorityQueue handleFired (nowIntervalNum t) t.Now
+        let deliver, finish = collectFailures handleFired
+        PriorityQueue.firePastAlarms t.PriorityQueue deliver (nowIntervalNum t) t.Now
+        finish ()
