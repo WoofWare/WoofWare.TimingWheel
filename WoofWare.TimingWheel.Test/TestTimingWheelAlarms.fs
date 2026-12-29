@@ -390,6 +390,74 @@ alarms:
         TimingWheel.firePastAlarms t handleFired
         show () |> shouldEqual [ true ; true ; false ]
 
+    [<TestCase(1, 0)>]
+    [<TestCase(0, 1)>]
+    [<TestCase(0, 0)>]
+    let ``one interval keeps its extrema and FIFO order as level ranges overlap`` (a : int) (b : int) =
+        let ns = TimeNs.ofInt64NsSinceEpoch
+
+        let check bits boundary primeCache stop reschedule =
+            let w = create<string> None (Some bits) None (Some (TimeNs.Span.ofInt64Ns 2L))
+            let first = ns (2L * boundary + int64 a)
+            let second = ns (2L * boundary + int64 b)
+            TimingWheel.add w first "first" |> ignore
+
+            if primeCache then
+                TimingWheel.minAlarmIntervalNumThrowing w |> shouldEqual boundary
+
+            TimingWheel.advanceClock w (ns 2L) (fun _ -> failwith "early firing")
+
+            if reschedule then
+                let alarm = TimingWheel.add w (ns 2L) "second"
+                TimingWheel.reschedule w alarm second
+            else
+                TimingWheel.add w second "second" |> ignore
+
+            TimingWheel.minAlarmTimeInMinInterval w
+            |> shouldEqual (ValueSome (min first second))
+
+            TimingWheel.maxAlarmTimeInMinInterval w
+            |> shouldEqual (ValueSome (max first second))
+
+            let target = ns (2L * (boundary + 1L))
+            let seen = ResizeArray<string> ()
+
+            let handle alarm =
+                seen.Add (TimingWheel.Alarm.value w alarm)
+
+            if stop then
+                TimingWheel.advanceClockStopAtNextAlarm w target handle
+                TimingWheel.now w |> shouldEqual (min first second)
+                seen.Count |> shouldEqual 0
+
+            TimingWheel.advanceClock w target handle
+            Seq.toList seen |> shouldEqual [ "first" ; "second" ]
+            TimingWheel.invariant ignore w
+
+        for bits in LevelBits.default' :: [ 1 ; 1 ] :: allSums 5 do
+            if bits.Length > 1 then
+                let boundary = 1L <<< bits.Head
+
+                for primeCache in [ true ; false ] do
+                    for stop in [ true ; false ] do
+                        for reschedule in [ true ; false ] do
+                            check bits boundary primeCache stop reschedule
+
+    [<Test>]
+    let ``the last key remains reachable when higher levels saturate`` () =
+        let ns = TimeNs.ofInt64NsSinceEpoch
+
+        let w =
+            create<int> None (Some [ 1 ; 1 ; 1 ]) (Some (ns (System.Int64.MaxValue - 4L))) (Some TimeNs.Span.nanosecond)
+
+        TimingWheel.add w TimingWheel.maxTime 1 |> ignore
+        TimingWheel.advanceClock w (ns (System.Int64.MaxValue - 1L)) ignore
+        TimingWheel.add w TimingWheel.maxTime 2 |> ignore
+        TimingWheel.advanceClock w TimingWheel.maxTime ignore
+        let seen = ResizeArray<int> ()
+        TimingWheel.firePastAlarms w (fun alarm -> seen.Add (TimingWheel.Alarm.value w alarm))
+        Seq.toList seen |> shouldEqual [ 1 ; 2 ]
+
     [<Test>]
     let ``test maxAlarmTimeInMinInterval`` () =
         let t = create<unit -> unit> None (Some [ 1 ; 1 ]) None None
