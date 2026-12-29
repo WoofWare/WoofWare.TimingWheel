@@ -34,6 +34,7 @@
       <Compile Include="TimingWheel.fs" />
       <EmbeddedResource Include="SurfaceBaseline.txt" />
       <EmbeddedResource Include="../version.json" />
+      <None Include="..\LICENCE*.md" Pack="true" PackagePath="\" />
       <None Include="..\logos\light.png">
         <Pack>True</Pack>
         <PackagePath>\</PackagePath>

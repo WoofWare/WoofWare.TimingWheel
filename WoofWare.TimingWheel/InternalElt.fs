@@ -1,11 +1,11 @@
 namespace WoofWare.TimingWheel
 
-type internal InternalElt = ExternalElt
+type internal InternalElt = EltPointer
 
 [<Struct>]
 type internal Header =
     | Null
-    | Used
+    | Used of alarm : ExternalElt
     | Free of nextFreeHeader : int
 
 type internal Pool<'a> =
@@ -49,7 +49,7 @@ module internal Pool =
             false
         else
             match pool.Headers.[ptr] with
-            | Header.Used -> true
+            | Header.Used _ -> true
             | _ -> false
 
     // Array.MaxLength is unavailable on the target framework.
@@ -114,12 +114,12 @@ module internal Pool =
             match p.Headers.[firstFree] with
             | Null -> ValueNone
             | Free nextFreeHeader -> ValueSome nextFreeHeader
-            | Used -> failwith "invariant violated: first free header was in fact used"
+            | Used _ -> failwith "invariant violated: first free header was in fact used"
 
         p.FirstFreeHeader <- nextFreeHeader
         p.Length <- p.Length + 1
 
-        p.Headers.[firstFree] <- Header.Used
+        p.Headers.[firstFree] <- Header.Used (ExternalElt firstFree)
 
         firstFree
 
@@ -160,13 +160,29 @@ module internal InternalElt =
         | ValueNone -> false
         | ValueSome t -> Pool.isValid p t
 
-    let externalIsValid (p : Pool<'a>) (e : ExternalElt) : bool = isValid p e
+    let externalIsValid (p : Pool<'a>) (e : ExternalElt) : bool =
+        if
+            System.Object.ReferenceEquals (e, (null : obj))
+            || e.Index < 0
+            || e.Index >= p.Capacity
+        then
+            false
+        else
+            match p.Headers.[e.Index] with
+            | Header.Used current -> obj.ReferenceEquals (current, e)
+            | _ -> false
 
-    let toExternal (i : InternalElt) : ExternalElt = i
+    let toExternal (p : Pool<'a>) (i : InternalElt) : ExternalElt =
+        match i with
+        | ValueNone -> failwith "null alarm"
+        | ValueSome index ->
+            match p.Headers.[index] with
+            | Header.Used alarm -> alarm
+            | _ -> failwith "alarm has been freed"
 
     let ofExternalThrowing (p : Pool<'a>) (e : ExternalElt) : InternalElt =
-        if isValid p e then
-            e
+        if externalIsValid p e then
+            ValueSome e.Index
         else
             failwith "TimingWheel got invalid alarm"
 
@@ -236,9 +252,10 @@ module internal InternalElt =
 
         inv (value pool i)
         let n = next pool i
-        assert (isNull n || i = prev pool n)
         let p = prev pool i
-        assert (isNull p || i = next pool p)
+
+        if not (isValid pool n && isValid pool p && i = prev pool n && i = next pool p) then
+            failwith "inconsistent links in alarm list"
 
     /// Creates an element whose prev and next are both null.
     let create
@@ -294,12 +311,6 @@ module internal InternalElt =
             let next = next pool current
             f current
             if next = head then cont <- false else current <- next
-
-    /// Walk the circular doubly-linked list to obtain its length.
-    let length (pool : Pool<ExternalEltValue<'a>>) (head : InternalElt) : int =
-        let mutable result = 0
-        iter pool head (fun _ -> result <- result + 1)
-        result
 
     /// Finds the max `AtTime` in the circular doubly-linked list of which `head` is a member among elements whose
     /// `Key` is `withKey`.
