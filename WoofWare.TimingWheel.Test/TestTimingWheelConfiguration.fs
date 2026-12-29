@@ -276,3 +276,48 @@ module TestTimingWheelConfiguration =
 
         PriorityQueue.computeDiffMaxMinAllowedKey 1 62
         |> shouldEqual System.Int64.MaxValue
+
+    [<Test>]
+    let ``the invariant requires the free list to contain exactly the unused slots once`` () =
+        let random = System.Random 7161
+
+        for capacity in 1..16 do
+            for freeCount in 0..capacity do
+                let config = TimingWheelConfig.create (Some capacity) [ 2 ] 0
+                let w = TimingWheel.create<int> config TimeNs.epoch
+                let handles = Array.init capacity (fun i -> TimingWheel.add w TimeNs.epoch i)
+                let order = Array.init capacity id
+                random.Shuffle order
+
+                for i in 0 .. freeCount - 1 do
+                    TimingWheel.remove w handles.[order.[i]]
+
+                TimingWheel.invariant ignore w
+                let pool = TimingWheel.pool w
+                let head = pool.FirstFreeHeader
+
+                let rejectsHead ptr =
+                    pool.FirstFreeHeader <- ptr
+                    Assert.Throws<exn> (fun () -> TimingWheel.invariant ignore w) |> ignore
+                    pool.FirstFreeHeader <- head
+
+                rejectsHead (ValueSome -1)
+                rejectsHead (ValueSome capacity)
+
+                if freeCount < capacity then
+                    rejectsHead (ValueSome order.[freeCount])
+
+                if freeCount > 0 then
+                    rejectsHead ValueNone
+
+                    // The first slot removed is the tail of this free list.
+                    let tail = order.[0]
+                    let original = pool.Headers.[tail]
+
+                    for target in [ order.[freeCount - 1] ; tail ; -1 ; capacity ] do
+                        pool.Headers.[tail] <- Header.Free target
+                        Assert.Throws<exn> (fun () -> TimingWheel.invariant ignore w) |> ignore
+
+                    pool.Headers.[tail] <- original
+
+                TimingWheel.invariant ignore w
