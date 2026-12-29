@@ -343,7 +343,6 @@ module internal PriorityQueue =
             raiseGotInvalidKey t key
 
     let internalAdd (t : PriorityQueue<ExternalEltValue<'a>>) (key : Key) (atTime : TimeNs) (value : 'a) : InternalElt =
-        ensureCanMutate t
         ensureValidKey t key
 
         if Pool.isFull t.Pool then
@@ -560,7 +559,6 @@ module internal PriorityQueue =
             InternalElt.unlink pool elt
 
     let remove (t : PriorityQueue<ExternalEltValue<'a>>) (elt : ExternalElt) : unit =
-        ensureCanMutate t
         let pool = t.Pool
         let elt = InternalElt.ofExternalThrowing pool elt
         internalRemove t elt
@@ -574,7 +572,6 @@ module internal PriorityQueue =
         (failures : byref<exn list>)
         : unit
         =
-        ensureCanMutate t
         let level = t.Levels.[0]
 
         if level.Length > 0 then
@@ -600,7 +597,6 @@ module internal PriorityQueue =
                         first <- slots.[slot]
 
     let change (t : PriorityQueue<ExternalEltValue<'a>>) (elt : ExternalElt) (key : Key) (atTime : TimeNs) : unit =
-        ensureCanMutate t
         ensureValidKey t key
         let pool = t.Pool
         let elt = InternalElt.ofExternalThrowing pool elt
@@ -610,8 +606,6 @@ module internal PriorityQueue =
         internalAddElt t elt
 
     let clear (t : PriorityQueue<ExternalEltValue<'a>>) : unit =
-        ensureCanMutate t
-
         if not (isEmpty t) then
             t.Length <- 0
             t.MinElt <- InternalElt.null'

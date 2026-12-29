@@ -803,3 +803,33 @@ alarms:
                     TimingWheel.advanceClock w (ns (2L * boundary)) handle
                     Seq.toList delivered |> shouldEqual [ 1 ; 2 ; 3 ]
                     TimingWheel.invariant ignore w
+
+    [<Test>]
+    let ``delivery rejects scheduling before consulting a moving scheduling limit`` () =
+        for p in [ 0 ; 1 ; 3 ; 10 ] do
+            let config = TimingWheelConfig.create None [ 1 ] p
+
+            for targetKey in [ 1L ; 2L ] do
+                let w = TimingWheel.create<unit> config TimeNs.epoch
+                let target = TimingWheel.intervalNumStart w targetKey
+                TimingWheel.maxAllowedAlarmIntervalNum w |> shouldEqual 1L
+                let alarm = TimingWheel.add w TimeNs.epoch ()
+                let mutable calls = 0
+
+                let handle a =
+                    calls <- calls + 1
+
+                    let rejects f =
+                        Assert.Throws<System.InvalidOperationException> (fun () -> f ()) |> ignore
+
+                    rejects (fun () -> TimingWheel.add w target () |> ignore)
+                    rejects (fun () -> TimingWheel.addAtIntervalNum w targetKey () |> ignore)
+                    rejects (fun () -> TimingWheel.reschedule w a target)
+                    rejects (fun () -> TimingWheel.rescheduleAtIntervalNum w a targetKey)
+
+                TimingWheel.advanceClock w target handle
+                calls |> shouldEqual 1
+                TimingWheel.mem w alarm |> shouldEqual false
+                TimingWheel.isEmpty w |> shouldEqual true
+                TimingWheel.add w target () |> ignore
+                TimingWheel.invariant ignore w

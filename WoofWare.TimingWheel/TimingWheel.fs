@@ -268,6 +268,7 @@ module TimingWheel =
         t
 
     let addAtIntervalNum<'a> (t : TimingWheel<ExternalEltValue<'a>>) (atTime : Key) (value : 'a) : ExternalElt =
+        PriorityQueue.ensureCanMutate t.PriorityQueue
         let numStart = intervalNumStart t atTime
 
         PriorityQueue.internalAdd t.PriorityQueue atTime numStart value
@@ -288,6 +289,8 @@ module TimingWheel =
             raiseBeforeStartOfCurrentInterval t atTime
 
     let add<'a> (t : TimingWheel<ExternalEltValue<'a>>) (atTime : TimeNs) (value : 'a) : ExternalElt =
+        // During delivery the clock has advanced but the scheduling bounds may still be moving.
+        PriorityQueue.ensureCanMutate t.PriorityQueue
         ensureCanScheduleAlarm t atTime
 
         InternalElt.toExternal
@@ -295,9 +298,13 @@ module TimingWheel =
             (PriorityQueue.internalAdd t.PriorityQueue (intervalNumUnchecked t atTime) atTime value)
 
     let remove<'a> (t : TimingWheel<ExternalEltValue<'a>>) (alarm : ExternalElt) : unit =
+        PriorityQueue.ensureCanMutate t.PriorityQueue
         PriorityQueue.remove t.PriorityQueue alarm
 
-    let clear<'a> (t : TimingWheel<ExternalEltValue<'a>>) : unit = PriorityQueue.clear t.PriorityQueue
+    let clear<'a> (t : TimingWheel<ExternalEltValue<'a>>) : unit =
+        PriorityQueue.ensureCanMutate t.PriorityQueue
+        PriorityQueue.clear t.PriorityQueue
+
     let mem<'a> (t : TimingWheel<'a>) (alarm : ExternalElt) : bool = PriorityQueue.mem t.PriorityQueue alarm
 
     let rescheduleGen<'a>
@@ -314,9 +321,11 @@ module TimingWheel =
         PriorityQueue.change t.PriorityQueue alarm key atTime
 
     let reschedule<'a> (t : TimingWheel<ExternalEltValue<'a>>) (alarm : ExternalElt) (atTime : TimeNs) : unit =
+        PriorityQueue.ensureCanMutate t.PriorityQueue
         rescheduleGen t alarm (intervalNumUnchecked t atTime) atTime
 
     let rescheduleAtIntervalNum<'a> (t : TimingWheel<ExternalEltValue<'a>>) (alarm : ExternalElt) (at : Key) : unit =
+        PriorityQueue.ensureCanMutate t.PriorityQueue
         rescheduleGen t alarm at (intervalNumStart t at)
 
     let minAlarmIntervalNum<'a> (t : TimingWheel<ExternalEltValue<'a>>) : Key voption =
@@ -376,6 +385,7 @@ module TimingWheel =
         minAlarmTimeInList t elt
 
     let firePastAlarms<'a> (t : TimingWheel<ExternalEltValue<'a>>) (handleFired : ExternalElt -> unit) : unit =
+        PriorityQueue.ensureCanMutate t.PriorityQueue
         let mutable failures = []
         PriorityQueue.firePastAlarms t.PriorityQueue handleFired (nowIntervalNum t) t.Now &failures
         raiseHandlerFailures failures
