@@ -36,16 +36,16 @@ module internal PriorityQueue =
         t.Levels.[numLevels t - 1].MaxAllowedKey
 
     let ensureNotIterating (t : PriorityQueue<'a>) =
-        if t.IterationDepth <> 0 then
+        if System.Threading.Volatile.Read (&t.IterationDepth) <> 0 then
             invalidOp "Cannot mutate the timing wheel during iteration"
 
     let duringIteration (t : PriorityQueue<'a>) visit =
-        t.IterationDepth <- t.IterationDepth + 1
+        System.Threading.Interlocked.Increment (&t.IterationDepth) |> ignore
 
         try
             visit ()
         finally
-            t.IterationDepth <- t.IterationDepth - 1
+            System.Threading.Interlocked.Decrement (&t.IterationDepth) |> ignore
 
     let internal internalIter (t : PriorityQueue<ExternalEltValue<'a>>) (f : InternalElt -> unit) : unit =
         if t.Length = 0 then

@@ -397,3 +397,21 @@ alarms:
 
         TimingWheel.clear w
         TimingWheel.isEmpty w |> shouldEqual true
+
+    [<Test>]
+    let ``overlapping readers leave the iteration guard balanced`` () =
+        let w = createUnit None (Some [ 1 ]) None None
+        TimingWheel.add w TimeNs.epoch () |> ignore
+
+        TimingWheel.iter
+            w
+            (fun _ ->
+                System.Threading.Tasks.Parallel.For (0, 100_000, fun _ -> TimingWheel.iter w ignore)
+                |> ignore
+
+                Assert.Throws<System.InvalidOperationException> (fun () -> TimingWheel.clear w)
+                |> ignore
+            )
+
+        TimingWheel.clear w
+        TimingWheel.isEmpty w |> shouldEqual true

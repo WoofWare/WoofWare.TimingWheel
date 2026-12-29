@@ -88,8 +88,9 @@ module TimingWheel =
     val length<'a> : 'a TimingWheel -> int
 
     /// <summary>
-    /// Visit each pending alarm. Nested reads are allowed. Mutating this wheel during
-    /// iteration raises <c>InvalidOperationException</c> before changing the wheel.
+    /// Visit each pending alarm. Read-only iterations can nest or overlap.
+    /// Mutating the wheel from a visitor raises <c>InvalidOperationException</c>.
+    /// Callers must still synchronize writers with other threads accessing the wheel.
     /// </summary>
     val iter<'a> : 'a ExternalEltValue TimingWheel -> (Alarm -> unit) -> unit
 
